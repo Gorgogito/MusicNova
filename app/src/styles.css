@@ -2153,3 +2153,15 @@ input.num.wide {
 .ruler-loop-clear:hover {
   background: var(--danger);
 }
+
+.score-panel {
+  margin-top: 12px;
+  border-top: 1px solid var(--border, #2a2d36);
+  padding-top: 12px;
+}
+.score-scroll {
+  max-height: 70vh;
+  overflow: auto;
+  border-radius: 8px;
+  background: #fff;
+}

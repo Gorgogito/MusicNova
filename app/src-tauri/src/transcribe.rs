@@ -200,6 +200,19 @@ pub fn notes_export_midi(state: State<'_, AppState>, path: String, track_id: Opt
     Ok(path.display().to_string())
 }
 
+/// Guarda una partitura ya generada por la interfaz (MusicXML o SVG) en la ruta elegida.
+#[tauri::command]
+pub fn score_export(path: String, content: String) -> Result<String, String> {
+    let ext = Path::new(&path).extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = match ext.as_str() {
+        "xml" | "musicxml" | "svg" => ext,
+        _ => "musicxml".to_string(),
+    };
+    let path = Path::new(&path).with_extension(ext);
+    std::fs::write(&path, content).map_err(err)?;
+    Ok(path.display().to_string())
+}
+
 /// Añade una pista generada al proyecto y lo recarga en el motor.
 pub(crate) fn add_generated_track(state: &AppState, rel: String, name: String, mute_source: Option<Uuid>) -> Result<ProjectView, String> {
     add_generated_track_with_gain(state, rel, name, mute_source, 0.0)

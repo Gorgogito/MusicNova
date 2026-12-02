@@ -589,6 +589,7 @@ export const api = {
   notesUpdate: (trackId: string, notes: Note[]) => invoke<Transcription>('notes_update', { trackId, notes }),
   notesRemove: (trackId: string) => invoke<Transcription>('notes_remove', { trackId }),
   notesExportMidi: (path: string, trackId: string | null) => invoke<string>('notes_export_midi', { path, trackId }),
+  scoreExport: (path: string, content: string) => invoke<string>('score_export', { path, content }),
   notesRender: (trackId: string) => invoke<ProjectView>('notes_render', { trackId }),
   pitchStart: (trackId: string, engine: PitchEngine) => invoke<{ job_id: string }>('pitch_start', { trackId, engine }),
   pitchApply: (trackId: string) => invoke<PitchCurve>('pitch_apply', { trackId }),

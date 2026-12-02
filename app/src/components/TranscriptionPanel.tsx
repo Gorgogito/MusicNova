@@ -20,6 +20,7 @@ import { pitchLabel, scaleOf, tuningStats } from '../lib/notes'
 import { TRACK_KINDS } from '../lib/tracks'
 import { JOB_LABEL, type TranscriptionJobs } from '../lib/useTranscription'
 import { Icon } from './Icon'
+import { ScorePanel } from './ScorePanel'
 import { tr, plural, trBackend } from '../i18n'
 
 interface Props {
@@ -94,6 +95,7 @@ function NotesSection(props: Props & { candidates: TrackView[] }) {
   const [sensitivity, setSensitivity] = useState(0.5)
   const [busy, setBusy] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
+  const [scoreFor, setScoreFor] = useState<string | null>(null)
   const autoMode: NotesMode = !track ? 'poly' : track.kind === 'drums' ? 'drums' : isVoice(track) || track.kind === 'bass' ? 'mono' : 'poly'
   const mode = modeChoice === 'auto' ? autoMode : modeChoice
   const transcribed = project.notes?.tracks.filter((tn) => tracks(project).has(tn.track_id)) ?? []
@@ -202,6 +204,13 @@ function NotesSection(props: Props & { candidates: TrackView[] }) {
                   <button className="btn ghost small" onClick={() => render(t.id)} disabled={busy !== null} title={tr('Añade una pista que toca estas notas con un sintetizador')}>
                     {busy === t.id ? tr('Sintetizando…') : tr('Escuchar')}
                   </button>
+                  <button
+                    className={`btn ghost small ${scoreFor === t.id ? 'active' : ''}`}
+                    onClick={() => setScoreFor(scoreFor === t.id ? null : t.id)}
+                    title={tr('Ver y exportar la partitura y la tablatura')}
+                  >
+                    {tr('Partitura')}
+                  </button>
                   <button className="btn ghost small" onClick={() => exportMidi(t.id)}>
                     <Icon name="download" size={14} /> MIDI
                   </button>
@@ -220,6 +229,11 @@ function NotesSection(props: Props & { candidates: TrackView[] }) {
         </div>
       )}
       {status && <div className="small muted">{status}</div>}
+      {(() => {
+        const tn = transcribed.find((x) => x.track_id === scoreFor)
+        const t = tn && project.tracks.find((x) => x.id === tn.track_id)
+        return tn && t ? <ScorePanel project={project} track={t} notes={tn} onClose={() => setScoreFor(null)} onError={props.onError} /> : null
+      })()}
     </section>
   )
 }

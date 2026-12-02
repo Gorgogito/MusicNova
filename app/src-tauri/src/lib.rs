@@ -1638,6 +1638,7 @@ pub fn run() {
             transcribe::notes_update,
             transcribe::notes_remove,
             transcribe::notes_export_midi,
+            transcribe::score_export,
             transcribe::notes_render,
             transcribe::pitch_start,
             transcribe::pitch_apply,
