@@ -12,6 +12,7 @@ interface Props {
   info: AppInfo | null
   busy: string | null
   onImport: (path: string) => void
+  onImportLink: (url: string) => void
   onCreate: (name: string) => void
   onOpen: (dir: string) => void
   onError: (msg: string) => void
@@ -20,9 +21,10 @@ interface Props {
   onOpenModels: () => void
 }
 
-export function ProjectsView({ info, busy, onImport, onCreate, onOpen, onError, batch, workerReady, onOpenModels }: Props) {
+export function ProjectsView({ info, busy, onImport, onImportLink, onCreate, onOpen, onError, batch, workerReady, onOpenModels }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [name, setName] = useState('')
+  const [link, setLink] = useState('')
   const { library, update } = useLibrary(onError)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<'recent' | 'name' | 'bpm'>('recent')
@@ -140,6 +142,31 @@ export function ProjectsView({ info, busy, onImport, onCreate, onOpen, onError, 
           {(info?.supported_extensions ?? []).filter((e) => !['wave', 'oga'].includes(e)).join(', ').toUpperCase()}
         </span>
       </button>
+
+      <form
+        className="new-project"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (link.trim()) onImportLink(link.trim())
+          setLink('')
+        }}
+      >
+        <input
+          type="text"
+          placeholder={tr('Importar desde un enlace (https://…)')}
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          disabled={blocked || !info?.ytdlp_available}
+        />
+        <button className="btn" type="submit" disabled={blocked || !info?.ytdlp_available || !link.trim()}>
+          <Icon name="download" size={16} /> {tr('Descargar')}
+        </button>
+      </form>
+      <p className="small muted">
+        {info && !info.ytdlp_available
+          ? tr('Para importar desde un enlace instala yt-dlp desde «Modelos IA» → Herramientas.')
+          : tr('Usa enlaces de contenido que tengas derecho a descargar (tuyo, de dominio público o con licencia que lo permita) y respeta las condiciones del sitio.')}
+      </p>
 
       <form
         className="new-project"

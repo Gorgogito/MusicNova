@@ -326,4 +326,11 @@ export const backendEn: Record<string, string> = {
   "no se pudo comprobar si hay actualizaciones: {1}": "could not check for updates: {1}",
   "no hay ninguna actualización pendiente: vuelve a comprobar": "there is no pending update: check again",
   "no se pudo instalar la actualización: {1}": "could not install the update: {1}",
+  "el enlace debe empezar por http:// o https://": "the link must start with http:// or https://",
+  "el enlace no es válido": "the link is not valid",
+  "el enlace está incompleto": "the link is incomplete",
+  "no se pudo descargar el audio: {1}": "could not download the audio: {1}",
+  "Para importar desde un enlace instala yt-dlp (gratuito) desde «Modelos IA» → Herramientas.": "To import from a link, install yt-dlp (free) from «AI models» → Tools.",
+  "yt-dlp (importar desde un enlace)": "yt-dlp (import from a link)",
+  "Descarga el audio de un enlace (YouTube y cientos de sitios) para importarlo como proyecto. Úsalo solo con contenido que tengas derecho a descargar (tuyo, de dominio público o con licencia que lo permita) y respeta las condiciones de cada sitio. El programa se actualiza solo cuando un sitio cambia.": "Downloads the audio from a link (YouTube and hundreds of sites) to import it as a project. Use it only with content you have the right to download (yours, public domain or licensed for it) and respect each site's terms. The program updates itself when a site changes.",
 }

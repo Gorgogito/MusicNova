@@ -74,6 +74,7 @@ struct AppInfo {
     projects_root: String,
     supported_extensions: Vec<&'static str>,
     ffmpeg_available: bool,
+    ytdlp_available: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -171,6 +172,7 @@ fn app_info(state: State<'_, AppState>) -> AppInfo {
             .copied()
             .collect(),
         ffmpeg_available: ffmpeg::locate().is_some(),
+        ytdlp_available: mn_core::ytdlp::locate().is_some(),
     }
 }
 
@@ -475,6 +477,26 @@ async fn import_audio(app: AppHandle, path: String) -> Result<ProjectView, Strin
     })
     .await
     .map_err(err)?
+}
+
+/// Descarga el audio de un enlace con yt-dlp y lo importa como proyecto nuevo.
+#[tauri::command]
+async fn import_link(app: AppHandle, url: String) -> Result<ProjectView, String> {
+    let url = mn_core::ytdlp::validate_url(&url).map_err(err)?;
+    let exe = mn_core::ytdlp::locate()
+        .ok_or("Para importar desde un enlace instala yt-dlp (gratuito) desde «Modelos IA» → Herramientas.")?;
+    let tmp = ffmpeg::data_dir().unwrap_or_else(std::env::temp_dir).join("tmp").join(format!("link-{}", Uuid::new_v4()));
+    let dl_dir = tmp.clone();
+    let file = tauri::async_runtime::spawn_blocking(move || mn_core::ytdlp::download_audio(&exe, &url, &dl_dir))
+        .await
+        .map_err(err)?
+        .map_err(err);
+    let result = match file {
+        Ok(path) => import_audio(app, path.display().to_string()).await,
+        Err(e) => Err(e),
+    };
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
 }
 
 /// Crea un proyecto sin audio (para empezar grabando).
@@ -1658,6 +1680,7 @@ pub fn run() {
             create_project,
             open_project,
             list_projects,
+            import_link,
             library_get,
             library_set,
             transport_play,

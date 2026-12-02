@@ -431,6 +431,7 @@ export interface AppInfo {
   projects_root: string
   supported_extensions: string[]
   ffmpeg_available: boolean
+  ytdlp_available: boolean
 }
 
 export interface TransportEvent {
@@ -552,6 +553,7 @@ export type WorkerEvent =
 export const api = {
   appInfo: () => invoke<AppInfo>('app_info'),
   importAudio: (path: string) => invoke<ProjectView>('import_audio', { path }),
+  importLink: (url: string) => invoke<ProjectView>('import_link', { url }),
   createProject: (name: string) => invoke<ProjectView>('create_project', { name }),
   openProject: (dir: string) => invoke<ProjectView>('open_project', { dir }),
   listProjects: () => invoke<ProjectSummary[]>('list_projects'),

@@ -15,6 +15,7 @@ pub mod peaks;
 pub mod project;
 pub mod transcription;
 pub mod tuning;
+pub mod ytdlp;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {

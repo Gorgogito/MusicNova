@@ -741,4 +741,8 @@ export const en: Record<string, string> = {
   "Clic": "Click",
   "Madera": "Wood",
   "Charles": "Hi-hat",
+  "Descargando el audio del enlace…": "Downloading the audio from the link…",
+  "Importar desde un enlace (https://…)": "Import from a link (https://…)",
+  "Para importar desde un enlace instala yt-dlp desde «Modelos IA» → Herramientas.": "To import from a link, install yt-dlp from «AI models» → Tools.",
+  "Usa enlaces de contenido que tengas derecho a descargar (tuyo, de dominio público o con licencia que lo permita) y respeta las condiciones del sitio.": "Use links to content you have the right to download (yours, public domain or licensed for it) and respect the site's terms.",
 }
