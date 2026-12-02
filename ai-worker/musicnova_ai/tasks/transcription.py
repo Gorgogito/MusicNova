@@ -72,6 +72,61 @@ def monophonic(notes: list[dict[str, Any]], min_len: float) -> list[dict[str, An
     return out
 
 
+# Intervalos sobre una nota grave que suelen ser sus armónicos (octava, octava + quinta, dos octavas).
+HARMONIC_OFFSETS = (12, 19, 24)
+
+
+def clean_polyphonic(
+    notes: list[dict[str, Any]],
+    max_voices: int | None = None,
+    harmonics: bool = True,
+    quiet: float = 0.0,
+) -> list[dict[str, Any]]:
+    """Limpia la salida polifónica de Basic Pitch en instrumentos reales.
+
+    - `quiet`: quita las notas con velocidad por debajo de esa fracción de la mediana.
+    - `harmonics`: quita la nota que es el armónico (+12, +19, +24) de otra más grave y más
+      fuerte que suena casi a la vez (Basic Pitch los detecta como notas propias).
+    - `max_voices`: en cada inicio conserva solo las más fuertes (una guitarra tiene 6 cuerdas).
+    """
+    if not notes:
+        return []
+    out = sorted((dict(n) for n in notes), key=lambda n: (n["start"], n["pitch"]))
+    if quiet > 0:
+        vels = sorted(n["velocity"] for n in out)
+        floor = quiet * vels[len(vels) // 2]
+        out = [n for n in out if n["velocity"] >= floor]
+    if harmonics:
+        drop: set[int] = set()
+        lo = 0
+        for i, n in enumerate(out):
+            while out[lo]["start"] < n["start"] - 0.06:
+                lo += 1
+            k = lo
+            while k < len(out) and out[k]["start"] <= n["start"] + 0.06:
+                m = out[k]
+                k += 1
+                if m is n or n["pitch"] - m["pitch"] not in HARMONIC_OFFSETS:
+                    continue
+                # El armónico es más flojo que su fundamental y no dura más que ella.
+                if n["velocity"] < 0.85 * m["velocity"] and n["end"] <= m["end"] + 0.1:
+                    drop.add(i)
+                    break
+        out = [n for i, n in enumerate(out) if i not in drop]
+    if max_voices:
+        kept: list[dict[str, Any]] = []
+        i = 0
+        while i < len(out):
+            j = i
+            while j + 1 < len(out) and out[j + 1]["start"] - out[i]["start"] <= 0.03:
+                j += 1
+            group = sorted(out[i : j + 1], key=lambda n: -n["velocity"])[:max_voices]
+            kept.extend(group)
+            i = j + 1
+        out = kept
+    return sorted(out, key=lambda n: (n["start"], n["pitch"]))
+
+
 # Curvas de tono dentro de cada nota («pitch bends»), en cents respecto a su altura.
 BEND_TOLERANCE = 4.0  # error máximo al simplificar la curva
 BEND_MIN = 12.0  # si nunca se aleja más que esto, la nota va sin curva
@@ -239,6 +294,13 @@ class NotesTask(Task):
         if mode == "mono":
             notes = monophonic(notes, min_note_ms / 1000)
             notes = merge_repeats(notes, float(params.get("merge_gap", MERGE_GAP)))
+        elif params.get("clean"):
+            notes = clean_polyphonic(
+                notes,
+                max_voices=int(params["max_voices"]) if params.get("max_voices") else None,
+                harmonics=bool(params.get("harmonics", True)),
+                quiet=float(params.get("quiet", 0.0)),
+            )
         if bend_source != "none":
             f0 = None
             if bend_source == "crepe":

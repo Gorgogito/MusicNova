@@ -70,6 +70,26 @@ fn notes_result_path(dir: &Path, track_id: Uuid) -> PathBuf {
 
 // ---- Audio a MIDI -------------------------------------------------------------------
 
+/// Limpieza de la salida polifónica según el instrumento: rango de frecuencias que puede tocar,
+/// máximo de notas a la vez y quitar armónicos y notas casi inaudibles. Sin tipo conocido no se toca nada.
+fn poly_cleanup(kind: Option<TrackKind>) -> Vec<(&'static str, Value)> {
+    match kind {
+        // Guitarra: de E2 (82 Hz) al traste 24 de la prima (unos 1,3 kHz); seis cuerdas.
+        Some(TrackKind::Guitar) => vec![
+            ("clean", json!(true)),
+            ("min_hz", json!(78.0)),
+            ("max_hz", json!(1400.0)),
+            ("max_voices", json!(6)),
+            ("quiet", json!(0.35)),
+        ],
+        Some(TrackKind::Bass) => vec![("clean", json!(true)), ("min_hz", json!(38.0)), ("max_hz", json!(420.0)), ("max_voices", json!(2)), ("quiet", json!(0.35))],
+        Some(TrackKind::Piano) => vec![("clean", json!(true)), ("max_voices", json!(10)), ("quiet", json!(0.3))],
+        Some(TrackKind::Other) => vec![("clean", json!(true)), ("max_voices", json!(8)), ("quiet", json!(0.3))],
+        _ => vec![],
+    }
+}
+
+
 /// Lanza la transcripción de una pista a notas: «poly», «mono» o «drums»
 /// (bombo, caja y charles como percusión General MIDI).
 #[tauri::command]
@@ -102,7 +122,8 @@ pub async fn notes_start(
     // 47 % (0,5 / 0,3, los de Basic Pitch) al 54 % (0,8 / 0,25).
     let mono = mode == "mono";
     let (onset, frame) = if mono { (0.95 - 0.3 * s, 0.35 - 0.2 * s) } else { (0.7 - 0.4 * s, 0.45 - 0.3 * s) };
-    let params = json!({
+    let kind = project.tracks.iter().find(|t| t.id == track_id).map(|t| t.kind);
+    let mut params = json!({
         "input": input,
         "output": notes_result_path(&dir, track_id),
         "mode": if mono { "mono" } else { "poly" },
@@ -111,6 +132,11 @@ pub async fn notes_start(
         "trim_bend_edges": plucked,
         "device": device.unwrap_or_else(|| "auto".into()),
     });
+    if !mono {
+        for (k, v) in poly_cleanup(kind) {
+            params[k] = v;
+        }
+    }
     state.worker.clone().call("tasks.run", json!({ "task": "transcribe_notes", "params": params })).await
 }
 
