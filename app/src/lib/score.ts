@@ -337,7 +337,8 @@ function toStream(notes: { start: number; end: number; pitch: number }[], drums:
     const g = groups.get(s)!
     const next = i + 1 < starts.length ? starts[i + 1] : Infinity
     let end = Math.min(g.end, next)
-    if (drums) end = Math.min(next, s + TICKS_PER_BEAT, Math.max(end, s + 1))
+    // Batería: el golpe dura hasta el siguiente (máximo un pulso), así no se llena de silencios de semicorchea.
+    if (drums) end = Math.min(next, s + TICKS_PER_BEAT)
     else if (next - end <= 1) end = next // ligadura de articulación: no dejar silencios de una semicorchea
     out.push({ start: s, end, pitches: [...g.pitches].sort((a, b) => a - b) })
   })

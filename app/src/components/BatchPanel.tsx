@@ -139,7 +139,7 @@ export function BatchPanel({ info, selected, batch, workerReady, onOpenModels, o
             {items.map((i) => (
               <li key={i.id} className={`batch-item ${i.status}`}>
                 <span className="ellipsis">{i.label}</span>
-                <span className="small muted ellipsis">{i.message}</span>
+                <span className="small muted ellipsis" title={i.message}>{i.message}</span>
                 <span className={`badge ${i.status}`}>{STATUS_LABEL[i.status]}</span>
                 {i.status === 'running' && (
                   <div className="progress batch-progress">
