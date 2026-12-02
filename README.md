@@ -1,10 +1,12 @@
 # MusicNova
 
 Estudio musical de escritorio con IA **local, gratuita y de código abierto**: separación de stems,
-acordes, tonalidad, tempo, letras, herramientas de práctica, edición multipista y generación musical.
+acordes, tonalidad, tempo, letras, herramientas de práctica, edición multipista, partitura y tablatura, traducción de letras, cambio de voz y generación musical.
 Sin suscripciones ni nube: todo se procesa en tu equipo.
 
 Licencia: **GPL-3.0-or-later**. Cada modelo de IA muestra su propia licencia antes de descargarse.
+
+Historial de versiones en [CHANGELOG.md](CHANGELOG.md).
 
 ## Arquitectura
 
