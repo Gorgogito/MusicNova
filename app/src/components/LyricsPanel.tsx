@@ -5,6 +5,7 @@ import { activeLine, LANGUAGES, languageName, newLineAt, retextLine, shiftAll, s
 import type { LyricsJob } from '../lib/useLyrics'
 import { formatTime } from '../lib/format'
 import { Icon } from './Icon'
+import { TranslationBar } from './TranslationBar'
 import { tr, plural, trBackend } from '../i18n'
 
 interface Props {
@@ -27,6 +28,8 @@ const EXPORTS: { id: LyricsFormat; label: string; ext: string }[] = [
   { id: 'lrc_words', label: tr('LRC karaoke (por palabra)'), ext: 'lrc' },
   { id: 'srt', label: tr('Subtítulos SRT'), ext: 'srt' },
   { id: 'txt', label: tr('Texto'), ext: 'txt' },
+  { id: 'lrc_translation', label: tr('LRC de la traducción'), ext: 'lrc' },
+  { id: 'srt_bilingual', label: tr('SRT bilingüe (original y traducción)'), ext: 'srt' },
 ]
 
 export function LyricsPanel(props: Props) {
@@ -143,7 +146,7 @@ export function LyricsPanel(props: Props) {
 
   const exportAs = async (f: (typeof EXPORTS)[number]) => {
     try {
-      const suffix = f.id === 'lrc_words' ? ' (karaoke)' : ''
+      const suffix = f.id === 'lrc_words' ? ' (karaoke)' : f.id === 'lrc_translation' ? ' (traducción)' : f.id === 'srt_bilingual' ? ' (bilingüe)' : ''
       const path = await save({
         defaultPath: `${props.projectName}${suffix}.${f.ext}`,
         filters: [{ name: f.ext.toUpperCase(), extensions: [f.ext] }],
@@ -156,6 +159,7 @@ export function LyricsPanel(props: Props) {
   }
 
   const lowConfidence = lyrics.language_probability < 0.7
+  const hasTranslation = lyrics.lines.some((l) => l.translation)
   const header = (
     <div className="panel-row lyrics-head">
       <div className="seg small">
@@ -181,7 +185,7 @@ export function LyricsPanel(props: Props) {
         aria-label={tr('Exportar letra')}
       >
         <option value="">{tr('Exportar…')}</option>
-        {EXPORTS.map((f) => (
+        {EXPORTS.filter((f) => hasTranslation || (f.id !== 'lrc_translation' && f.id !== 'srt_bilingual')).map((f) => (
           <option key={f.id} value={f.id}>
             {f.label}
           </option>
@@ -202,6 +206,7 @@ export function LyricsPanel(props: Props) {
         </div>
       )}
       {lyrics.warning && <div className="notice small">{trBackend(lyrics.warning)}</div>}
+      <TranslationBar lyrics={lyrics} workerReady={workerReady} onChange={props.onChange} onOpenModels={props.onOpenModels} onError={props.onError} />
       {status && <span className="small muted">{status}</span>}
       {mode === 'karaoke' ? (
         <Karaoke lines={lyrics.lines} position={position} onSeek={props.onSeek} />
@@ -235,6 +240,7 @@ function Karaoke({ lines, position, onSeek }: { lines: LyricLine[]; position: nu
                   </span>
                 ))
               : line.text}
+            {line.translation && <div className="karaoke-translation">{line.translation}</div>}
           </div>
         )
       })}
@@ -291,14 +297,29 @@ function Editor({
             >
               <Icon name="pin" size={14} />
             </button>
-            <input
-              type="text"
-              defaultValue={line.text}
-              onBlur={(e) => {
-                if (e.target.value.trim() !== line.text) update(k, retextLine(line, e.target.value))
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            />
+            <div className="lyrics-texts">
+              <input
+                type="text"
+                defaultValue={line.text}
+                onBlur={(e) => {
+                  if (e.target.value.trim() !== line.text) update(k, retextLine(line, e.target.value))
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+              {lyrics.translation_language && (
+                <input
+                  type="text"
+                  className="translation-input"
+                  defaultValue={line.translation ?? ''}
+                  placeholder={tr('Traducción')}
+                  onBlur={(e) => {
+                    const t = e.target.value.trim()
+                    if (t !== (line.translation ?? '')) update(k, { ...line, translation: t || undefined })
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                />
+              )}
+            </div>
             <button
               className="icon-btn"
               title={tr('Eliminar línea')}

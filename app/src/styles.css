@@ -2284,3 +2284,20 @@ input.num.wide {
 .batch-progress {
   grid-column: 1 / -1;
 }
+
+.karaoke-translation {
+  font-size: 0.7em;
+  opacity: 0.7;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.lyrics-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+.translation-input {
+  opacity: 0.85;
+  font-style: italic;
+}

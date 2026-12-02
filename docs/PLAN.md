@@ -33,6 +33,7 @@
 | Acordes | HMM propio sobre croma CQT con plantillas armónicas (fase 3); BTC opcional | Propio / por verificar |
 | Tonalidad | Perfiles Krumhansl/Temperley y CNN propio | Propio |
 | Letras | faster-whisper (CTranslate2) con marcas por palabra propias; stable-ts no hizo falta | MIT |
+| Traducción de letras | Opus-MT en CTranslate2 + sentencepiece, con pivote por inglés entre idiomas sin modelo directo | CC BY 4.0 |
 | Instrumentos | PANNs, CLAP | MIT / Apache |
 | Audio a MIDI | Basic Pitch | Apache 2.0 |
 | Afinación vocal | torchcrepe / RMVPE | MIT |

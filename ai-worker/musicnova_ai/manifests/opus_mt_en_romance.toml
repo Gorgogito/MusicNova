@@ -1,0 +1,38 @@
+id = "opus_mt_en_romance"
+name = "Opus-MT inglés → italiano y portugués (también español y francés)"
+task = "translation"
+family = "opus-mt"
+description = "Traducción de letras inglés → italiano y portugués (también español y francés). Modelo Opus-MT del grupo Helsinki-NLP (CC-BY-4.0), convertido a CTranslate2 por michaelfeil."
+license = "CC-BY-4.0"
+license_url = "https://github.com/Helsinki-NLP/Opus-MT/blob/master/LICENSE"
+commercial_use = true
+
+[[files]]
+name = "config.json"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-en-ROMANCE/resolve/d62d0b4a730ec5f0275877c6df91698c0b7627f3/config.json"
+sha256 = "0c2f6fa2057c7264d052fb4a62ba3476eeae70487acddfa8e779a53a00cbf44c"
+size = 159
+
+[[files]]
+name = "model.bin"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-en-ROMANCE/resolve/d62d0b4a730ec5f0275877c6df91698c0b7627f3/model.bin"
+sha256 = "e55ee41aa464c192ba6577ae5e5f89758894302989d0bc479faf6a253291d1d8"
+size = 155502501
+
+[[files]]
+name = "shared_vocabulary.txt"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-en-ROMANCE/resolve/d62d0b4a730ec5f0275877c6df91698c0b7627f3/shared_vocabulary.txt"
+sha256 = "37be2ec8419bd9bc47af8486063f7f811ee9e9a54e355a4bba16839e4a0d8d18"
+size = 596155
+
+[[files]]
+name = "source.spm"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-en-ROMANCE/resolve/d62d0b4a730ec5f0275877c6df91698c0b7627f3/source.spm"
+sha256 = "b1f89e7b05828846baf19109a61029a36838f1c4f3defc218e6aee0ee2787864"
+size = 779155
+
+[[files]]
+name = "target.spm"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-en-ROMANCE/resolve/d62d0b4a730ec5f0275877c6df91698c0b7627f3/target.spm"
+sha256 = "5e54632fe5ce5ef4108a827daccc121b7cd4ea589fbb4bd856b8dd06086166b2"
+size = 799001

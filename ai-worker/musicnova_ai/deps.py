@@ -45,6 +45,7 @@ REQUIREMENTS: dict[str, str] = {
     "onnxruntime": "onnxruntime==1.31.1",
     "faster_whisper": "faster-whisper==1.2.1",
     "ctranslate2": "ctranslate2==4.8.4",
+    "sentencepiece": "sentencepiece==0.2.3",
     "matchering": "matchering==2.0.6",
     "torchcrepe": "torchcrepe==0.0.24",
 }

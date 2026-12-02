@@ -11,6 +11,7 @@ const TASK_LABELS: Record<string, string> = {
   beats: tr('Pulso y tempo'),
   key: tr('Tonalidad'),
   lyrics: tr('Letras'),
+  translation: tr('Traducción de letras'),
   transcription: tr('Audio a MIDI'),
   instruments: tr('Detección de instrumentos'),
   generation: tr('Acompañamientos (IA generativa)'),

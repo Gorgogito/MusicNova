@@ -55,7 +55,7 @@ def register(cls: type[Task]) -> type[Task]:
 
 
 # Las tareas se registran al importar sus módulos.
-from . import analysis, denoise, drums, generation, lyrics, mastering, separation, transcription  # noqa: E402,F401
+from . import analysis, denoise, drums, generation, lyrics, mastering, separation, transcription, translation  # noqa: E402,F401
 
 # Lo que instala cada tarea en la app instalada (todo lo que puede usar).
 _REQUIRES = {
@@ -63,6 +63,7 @@ _REQUIRES = {
     "denoise_voice": denoise.DENOISE_DEPS,
     "transcribe_drums": drums.DRUMS_DEPS,
     "transcribe": lyrics.DEPS,
+    "translate_lyrics": translation.DEPS,
     "master_reference": mastering.DEPS,
     "separate": tuple(sorted({m for deps in separation.FAMILY_DEPS.values() for m in deps})),
     "transcribe_notes": transcription.NOTES_DEPS,

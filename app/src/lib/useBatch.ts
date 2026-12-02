@@ -28,10 +28,10 @@ export interface BatchOptions {
   skipDone: boolean
 }
 
-type Outcome = { kind: 'done'; result: unknown } | { kind: 'failed'; error: string } | { kind: 'cancelled' }
+export type Outcome = { kind: 'done'; result: unknown } | { kind: 'failed'; error: string } | { kind: 'cancelled' }
 
 /** Espera el final de trabajos del proceso de IA por su identificador. */
-async function jobWaiter() {
+export async function jobWaiter() {
   const outcomes = new Map<string, Outcome>()
   const waiting = new Map<string, (o: Outcome) => void>()
   const progress = new Map<string, (p: number, m: string) => void>()

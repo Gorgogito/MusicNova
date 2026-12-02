@@ -39,6 +39,10 @@ analysis = [
 ]
 # Letras con Whisper (CTranslate2). En GPU NVIDIA, CTranslate2 necesita cuBLAS
 # de CUDA 12 aunque PyTorch use otra versión de CUDA.
+translation = [
+    "ctranslate2>=4.5",
+    "sentencepiece>=0.2",
+]
 lyrics = [
     "numpy>=2",
     "soundfile>=0.12",

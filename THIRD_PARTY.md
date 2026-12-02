@@ -37,6 +37,7 @@ Algoritmos implementados desde cero en `crates/mn-fx`: filtros del «Audio EQ Co
 | soundfile (libsndfile) | Lectura/escritura de audio en el worker | BSD-3-Clause / LGPL-2.1 |
 | SciPy, soxr, numba | Análisis musical (acordes, secciones, remuestreo) | BSD-3-Clause / LGPL-2.1 / BSD-2-Clause |
 | faster-whisper (incluye el VAD Silero), CTranslate2, tokenizers | Transcripción de letras | MIT / MIT / Apache-2.0 |
+| SentencePiece (Google) | Tokenización de la traducción de letras | Apache-2.0 |
 | ONNX Runtime | VAD de faster-whisper y modelo de Basic Pitch | MIT |
 | ACE-Step 1.5 (código, en un entorno de Python aparte con PyTorch 2.7.1, transformers, diffusers y accelerate) | Generación de acompañamientos; se descarga desde la aplicación en un commit fijo | MIT (ACE-Step); Apache-2.0 / BSD (dependencias) |
 | torchcrepe (Max Morrison) con los pesos de CREPE «full» y «tiny» incluidos en el paquete (Kim et al., 2018) | Tono de la voz y curvas de tono de las notas | MIT (código y pesos) |
@@ -55,6 +56,7 @@ Cada una se verifica con SHA-256 y la app muestra su licencia antes de descargar
 | FFmpeg 9.0 (compilación LGPL) | LGPL-2.1-or-later | github.com/BtbN/FFmpeg-Builds |
 | Beat This! final0 y small0 (CPJKU, JKU Linz) | MIT (código y pesos) | cloud.cp.jku.at |
 | Whisper large-v3, large-v3 turbo y small (OpenAI) en formato CTranslate2 | MIT | huggingface.co/Systran, huggingface.co/deepdml |
+| Opus-MT (Helsinki-NLP; Tiedemann y Thottingal, 2020) en formato CTranslate2 (michaelfeil): en↔es, en↔fr, en↔de, en→it/pt/es/fr y it/pt/es/fr→en | CC BY 4.0 (hay que citar al autor) | huggingface.co/michaelfeil |
 | PANNs Cnn14 y Cnn10 (Kong et al., 2020) | CC BY 4.0 (pesos) | zenodo.org/records/3987831 |
 | BTC, vocabulario amplio (`btc_model_large_voca.pt`) | MIT | github.com/jayg996/BTC-ISMIR19 (commit `2682317b`) |
 | DeepFilterNet3 (grafos ONNX) | MIT o Apache-2.0 | github.com/Rikorose/DeepFilterNet (commit `84d57ec2`) |

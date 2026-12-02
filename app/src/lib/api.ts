@@ -235,6 +235,8 @@ export interface LyricLine {
   end: number
   text: string
   words: LyricWord[]
+  /** Traducción de la línea (al idioma `Lyrics.translation_language`). */
+  translation?: string
 }
 
 export interface Lyrics {
@@ -248,9 +250,10 @@ export interface Lyrics {
   seconds: number
   device: string
   warning: string | null
+  translation_language?: string | null
 }
 
-export type LyricsFormat = 'lrc' | 'lrc_words' | 'srt' | 'txt'
+export type LyricsFormat = 'lrc' | 'lrc_words' | 'srt' | 'txt' | 'lrc_translation' | 'srt_bilingual'
 
 export interface Analysis {
   version: number

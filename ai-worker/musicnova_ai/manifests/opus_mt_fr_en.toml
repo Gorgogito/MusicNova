@@ -1,0 +1,38 @@
+id = "opus_mt_fr_en"
+name = "Opus-MT francés → inglés"
+task = "translation"
+family = "opus-mt"
+description = "Traducción de letras francés → inglés. Modelo Opus-MT del grupo Helsinki-NLP (CC-BY-4.0), convertido a CTranslate2 por michaelfeil."
+license = "CC-BY-4.0"
+license_url = "https://github.com/Helsinki-NLP/Opus-MT/blob/master/LICENSE"
+commercial_use = true
+
+[[files]]
+name = "config.json"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-fr-en/resolve/cb3b2d680bf35591a508d8479e2c99c44e281ef3/config.json"
+sha256 = "0c2f6fa2057c7264d052fb4a62ba3476eeae70487acddfa8e779a53a00cbf44c"
+size = 159
+
+[[files]]
+name = "model.bin"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-fr-en/resolve/cb3b2d680bf35591a508d8479e2c99c44e281ef3/model.bin"
+sha256 = "c32de81be5de6b9a5d03298173c724f02249371fb7ed6b6fd1ee7501578fe7fc"
+size = 149872839
+
+[[files]]
+name = "shared_vocabulary.txt"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-fr-en/resolve/cb3b2d680bf35591a508d8479e2c99c44e281ef3/shared_vocabulary.txt"
+sha256 = "e87446c025bbe57cc4f9ef90fa6e28ab303a2e31479b7355c2a2d3a6a3a43a0a"
+size = 556777
+
+[[files]]
+name = "source.spm"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-fr-en/resolve/cb3b2d680bf35591a508d8479e2c99c44e281ef3/source.spm"
+sha256 = "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585"
+size = 802397
+
+[[files]]
+name = "target.spm"
+url = "https://huggingface.co/michaelfeil/ct2fast-opus-mt-fr-en/resolve/cb3b2d680bf35591a508d8479e2c99c44e281ef3/target.spm"
+sha256 = "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838"
+size = 778395
