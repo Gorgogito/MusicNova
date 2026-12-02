@@ -2165,3 +2165,122 @@ input.num.wide {
   border-radius: 8px;
   background: #fff;
 }
+
+/* ---------- Biblioteca ---------- */
+.library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.library-bar input[type='text'] {
+  flex: 1 1 220px;
+}
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: inherit;
+  font-size: 12px;
+}
+.chip.small {
+  padding: 1px 8px;
+  font-size: 11px;
+}
+.chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.chip.ghost {
+  background: transparent;
+  color: var(--muted, #8b93a7);
+}
+.chip-x {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0 0 0 2px;
+  cursor: pointer;
+}
+.tag-input {
+  width: 110px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.lib-row {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 8px;
+  align-items: center;
+}
+.lib-row.selected .project-item {
+  border-color: var(--accent);
+}
+.lib-row .project-item {
+  grid-template-columns: 24px 1fr auto 170px;
+}
+.lib-tags {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 14px 6px;
+  align-items: center;
+}
+.lib-meta {
+  white-space: nowrap;
+}
+.selection-bar,
+.setlist-head {
+  flex-wrap: wrap;
+}
+.batch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+}
+.batch-item {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(120px, 2fr) 90px;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+}
+.batch-item .badge {
+  font-size: 11px;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.batch-item .badge.done {
+  color: #3fd08a;
+  border-color: #3fd08a;
+}
+.batch-item .badge.failed {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+}
+.batch-item .badge.running {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.batch-progress {
+  grid-column: 1 / -1;
+}

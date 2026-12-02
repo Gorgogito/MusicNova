@@ -403,6 +403,21 @@ export interface ProjectSummary {
   name: string
   modified: string
   tracks: number
+  has_stems: boolean
+  bpm: number | null
+  key: string | null
+}
+
+export interface Setlist {
+  id: string
+  name: string
+  /** Nombres de carpeta de los proyectos, en orden. */
+  items: string[]
+}
+
+export interface Library {
+  tags: Record<string, string[]>
+  setlists: Setlist[]
 }
 
 export interface AppInfo {
@@ -537,6 +552,8 @@ export const api = {
   createProject: (name: string) => invoke<ProjectView>('create_project', { name }),
   openProject: (dir: string) => invoke<ProjectView>('open_project', { dir }),
   listProjects: () => invoke<ProjectSummary[]>('list_projects'),
+  libraryGet: () => invoke<Library>('library_get'),
+  librarySet: (library: Library) => invoke<Library>('library_set', { library }),
   play: (countIn = true) => invoke<void>('transport_play', { countIn }),
   pause: () => invoke<void>('transport_pause'),
   seek: (seconds: number) => invoke<void>('transport_seek', { seconds }),

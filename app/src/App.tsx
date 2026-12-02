@@ -28,6 +28,7 @@ import { StudioView } from './views/StudioView'
 import { ModelsView } from './views/ModelsView'
 import { SystemView } from './views/SystemView'
 import { useSeparation } from './lib/useSeparation'
+import { useBatch } from './lib/useBatch'
 import { useAnalysis } from './lib/useAnalysis'
 import { useLyrics } from './lib/useLyrics'
 import { JOB_LABEL, useTranscription } from './lib/useTranscription'
@@ -121,6 +122,7 @@ export default function App() {
   const openProject = useCallback((dir: string) => load(tr('Abriendo proyecto…'), () => api.openProject(dir)), [load])
   const createProject = useCallback((name: string) => load(tr('Creando proyecto…'), () => api.createProject(name)), [load])
 
+  const batchRunning = useRef(false)
   const recorder = useRecorder(showError)
   const recorderFinished = recorder.finished
   useEffect(() => {
@@ -141,7 +143,7 @@ export default function App() {
   // Arrastrar y soltar archivos sobre la ventana.
   useEffect(() => {
     const un = getCurrentWebview().onDragDropEvent((e) => {
-      if (e.payload.type === 'drop' && e.payload.paths.length > 0 && !busy) importAudio(e.payload.paths[0])
+      if (e.payload.type === 'drop' && e.payload.paths.length > 0 && !busy && !batchRunning.current) importAudio(e.payload.paths[0])
     })
     return () => {
       un.then((f) => f())
@@ -259,6 +261,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [project, transport, showError, changePractice, recorder])
 
+  // Lote de canciones: usa la sesión del proyecto abierto, así que al acabar se restaura el del Estudio.
+  const onBatchFinished = useCallback(() => {
+    const dir = projectRef.current?.dir
+    if (dir) api.openProject(dir).then(setProject).catch((e) => showError(errorMessage(e)))
+  }, [showError])
+  const batch = useBatch(onBatchFinished, showError)
+  useEffect(() => {
+    batchRunning.current = batch.running
+  }, [batch.running])
+
   const onSeparated = useCallback((p: ProjectView) => setProject(p), [])
   const separation = useSeparation(onSeparated, showError)
 
@@ -343,7 +355,8 @@ export default function App() {
               key={n.id}
               className={`nav-item ${view === n.id ? 'active' : ''}`}
               onClick={() => setView(n.id)}
-              disabled={n.id === 'studio' && !project}
+              disabled={n.id === 'studio' && (!project || batch.running)}
+              title={n.id === 'studio' && batch.running ? tr('Hay un lote en marcha: espera a que termine.') : undefined}
             >
               <Icon name={n.icon} />
               <span>{n.label}</span>
@@ -420,6 +433,9 @@ export default function App() {
             onCreate={createProject}
             onOpen={openProject}
             onError={showError}
+            batch={batch}
+            workerReady={worker?.state === 'ready'}
+            onOpenModels={() => setView('models')}
           />
         )}
         {view === 'studio' && project && (

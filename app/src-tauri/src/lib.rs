@@ -106,6 +106,28 @@ struct ProjectSummary {
     name: String,
     modified: chrono::DateTime<chrono::Utc>,
     tracks: usize,
+    /// Tiene stems separados (alguna pista de voz, batería, bajo, guitarra, piano u otros).
+    has_stems: bool,
+    /// Del análisis, si lo hay.
+    bpm: Option<f64>,
+    key: Option<String>,
+}
+
+/// Etiquetas y setlists de la biblioteca. Los proyectos se identifican por el nombre de su carpeta.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Library {
+    #[serde(default)]
+    tags: HashMap<String, Vec<String>>,
+    #[serde(default)]
+    setlists: Vec<Setlist>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Setlist {
+    id: String,
+    name: String,
+    #[serde(default)]
+    items: Vec<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -493,12 +515,60 @@ fn list_projects(state: State<'_, AppState>) -> Vec<ProjectSummary> {
                 continue;
             }
             if let Ok(p) = Project::load(&dir) {
-                out.push(ProjectSummary { dir: dir.display().to_string(), name: p.name, modified: p.modified, tracks: p.tracks.len() });
+                let has_stems = p.tracks.iter().any(|t| {
+                    matches!(t.kind, TrackKind::Vocals | TrackKind::Drums | TrackKind::Bass | TrackKind::Guitar | TrackKind::Piano | TrackKind::Other)
+                });
+                let analysis = Analysis::load(&dir).ok().flatten();
+                out.push(ProjectSummary {
+                    dir: dir.display().to_string(),
+                    name: p.name,
+                    modified: p.modified,
+                    tracks: p.tracks.len(),
+                    has_stems,
+                    bpm: analysis.as_ref().map(|a| a.bpm),
+                    key: analysis.map(|a| a.key.label),
+                });
             }
         }
     }
     out.sort_by(|a, b| b.modified.cmp(&a.modified));
     out
+}
+
+const LIBRARY_FILE: &str = "library.json";
+
+#[tauri::command]
+fn library_get(state: State<'_, AppState>) -> Library {
+    std::fs::read_to_string(state.projects_root.join(LIBRARY_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// Guarda la biblioteca (escritura atómica) tras limpiar etiquetas vacías y repetidas.
+#[tauri::command]
+fn library_set(state: State<'_, AppState>, library: Library) -> Result<Library, String> {
+    let mut lib = library;
+    for tags in lib.tags.values_mut() {
+        for t in tags.iter_mut() {
+            *t = t.trim().chars().take(30).collect();
+        }
+        tags.retain(|t| !t.is_empty());
+        let mut seen = std::collections::HashSet::new();
+        tags.retain(|t| seen.insert(t.to_lowercase()));
+    }
+    lib.tags.retain(|_, v| !v.is_empty());
+    for l in lib.setlists.iter_mut() {
+        l.name = l.name.trim().chars().take(80).collect();
+        if l.name.is_empty() {
+            l.name = "Setlist".into();
+        }
+    }
+    let path = state.projects_root.join(LIBRARY_FILE);
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&lib).map_err(err)?).map_err(err)?;
+    std::fs::rename(&tmp, &path).map_err(err)?;
+    Ok(lib)
 }
 
 /// Aplica los ajustes de práctica al motor. Con `prev`, la rejilla de pulsos
@@ -1581,6 +1651,8 @@ pub fn run() {
             create_project,
             open_project,
             list_projects,
+            library_get,
+            library_set,
             transport_play,
             transport_pause,
             transport_seek,
