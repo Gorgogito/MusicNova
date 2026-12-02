@@ -279,6 +279,87 @@ const VC_REFERENCE_MAX_SECS: f64 = 30.0;
 const VC_REFERENCE_MIN_SECS: f64 = 3.0;
 pub const VC_STEPS: (u32, u32) = (8, 100);
 
+/// Voz de referencia guardada: ya recortada a 30 s y a 44,1 kHz, lista para Seed-VC.
+#[derive(serde::Serialize)]
+pub struct VoiceRef {
+    pub name: String,
+    pub path: String,
+    pub seconds: f64,
+}
+
+fn voices_dir() -> Result<std::path::PathBuf, String> {
+    Ok(mn_core::ffmpeg::data_dir().ok_or("no se encontró la carpeta de datos")?.join("voices"))
+}
+
+/// Nombre de archivo seguro: letras, números, espacios y unos pocos signos.
+fn safe_voice_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '(' | ')') { c } else { '_' })
+        .collect();
+    cleaned.trim().trim_matches('.').chars().take(60).collect::<String>().trim().to_string()
+}
+
+/// Prepara una grabación de referencia: mezcla a 44,1 kHz y como máximo 30 s.
+fn prepare_reference(path: &std::path::Path) -> Result<AudioBuffer, String> {
+    let mut b = audio::decode_file(path).map_err(|e| format!("no se pudo leer la referencia: {e}"))?;
+    if b.duration_secs() < VC_REFERENCE_MIN_SECS {
+        return Err(format!("la referencia dura menos de {VC_REFERENCE_MIN_SECS} s; usa una grabación de 5 a 30 s"));
+    }
+    let keep = (VC_REFERENCE_MAX_SECS * b.sample_rate as f64) as usize * 2;
+    b.data.truncate(keep);
+    audio::resample(&b, VC_RATE).map_err(err)
+}
+
+/// Voces de referencia guardadas, por orden alfabético.
+#[tauri::command]
+pub fn voice_refs_list() -> Result<Vec<VoiceRef>, String> {
+    let dir = voices_dir()?;
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("wav") {
+                continue;
+            }
+            let name = path.file_stem().and_then(|x| x.to_str()).unwrap_or_default().to_string();
+            // Los WAV que escribe `write_wav_f32` son estéreo de 32 bits: 8 bytes por fotograma.
+            let seconds = e.metadata().map(|m| (m.len().saturating_sub(44)) as f64 / (VC_RATE as f64 * 8.0)).unwrap_or(0.0);
+            out.push(VoiceRef { name, path: path.to_string_lossy().into_owned(), seconds });
+        }
+    }
+    out.sort_by_key(|v| v.name.to_lowercase());
+    Ok(out)
+}
+
+/// Guarda una grabación como voz de referencia con ese nombre (si ya existe, la sustituye).
+#[tauri::command]
+pub async fn voice_ref_add(path: String, name: String) -> Result<Vec<VoiceRef>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = safe_voice_name(&name);
+        if name.is_empty() {
+            return Err("ponle un nombre a la voz".to_string());
+        }
+        let buf = prepare_reference(std::path::Path::new(&path))?;
+        let dir = voices_dir()?;
+        std::fs::create_dir_all(&dir).map_err(err)?;
+        audio::write_wav_f32(&dir.join(format!("{name}.wav")), &buf).map_err(err)?;
+        voice_refs_list()
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Borra una voz de referencia guardada.
+#[tauri::command]
+pub fn voice_ref_remove(name: String) -> Result<Vec<VoiceRef>, String> {
+    let name = safe_voice_name(&name);
+    if !name.is_empty() {
+        let _ = std::fs::remove_file(voices_dir()?.join(format!("{name}.wav")));
+    }
+    voice_refs_list()
+}
+
 /// Lanza el cambio de voz de una pista (voz aislada o cualquier pista cantada) con Seed-VC,
 /// usando como destino el timbre de una grabación de referencia.
 #[tauri::command]
@@ -303,14 +384,9 @@ pub async fn voice_start(
         let input = cache.join(format!("voice_input_{track_id}.wav"));
         audio::write_wav_f32(&input, &audio::resample(&buf, VC_RATE).map_err(err)?).map_err(err)?;
 
-        let mut refb = audio::decode_file(std::path::Path::new(&reference)).map_err(|e| format!("no se pudo leer la referencia: {e}"))?;
-        if refb.duration_secs() < VC_REFERENCE_MIN_SECS {
-            return Err(format!("la referencia dura menos de {VC_REFERENCE_MIN_SECS} s; usa una grabación de 5 a 30 s"));
-        }
-        let keep = (VC_REFERENCE_MAX_SECS * refb.sample_rate as f64) as usize * 2;
-        refb.data.truncate(keep);
+        let refb = prepare_reference(std::path::Path::new(&reference))?;
         let reference_wav = cache.join("voice_reference.wav");
-        audio::write_wav_f32(&reference_wav, &audio::resample(&refb, VC_RATE).map_err(err)?).map_err(err)?;
+        audio::write_wav_f32(&reference_wav, &refb).map_err(err)?;
         Ok((input, reference_wav))
     })
     .await
@@ -355,6 +431,14 @@ pub async fn voice_apply(app: AppHandle, track_id: Uuid) -> Result<ProjectView, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn voice_names_are_safe() {
+        assert_eq!(safe_voice_name("  Mi voz (2) "), "Mi voz (2)");
+        assert_eq!(safe_voice_name(r"../../x\y:z"), "_.._x_y_z");
+        assert_eq!(safe_voice_name("..."), "");
+        assert!(safe_voice_name(&"a".repeat(200)).len() <= 60);
+    }
 
     #[test]
     fn keyscale_names_match_acestep() {

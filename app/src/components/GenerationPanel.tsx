@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
-import { api, errorMessage, type DenoiseSettings, type GeneratedTrack, type ModelInfo, type ProjectView, type TrackView } from '../lib/api'
+import { api, errorMessage, type DenoiseSettings, type GeneratedTrack, type ModelInfo, type ProjectView, type TrackView, type VoiceRef } from '../lib/api'
 import { keyName, type Notation } from '../lib/chords'
 import { formatTime } from '../lib/format'
 import { TRACK_KINDS } from '../lib/tracks'
@@ -362,13 +362,45 @@ function VoiceChangeSection(props: Props & { tasks: TaskInfo[] | null; models: M
   const { project, jobs, workerReady, tasks, models } = props
   const tracks = useMemo(() => project.tracks.filter((t) => t.kind !== 'mix'), [project.tracks])
   const [trackId, setTrackId] = useState(() => (tracks.find((t) => t.kind === 'vocals') ?? tracks.find(isVoice) ?? tracks[0])?.id ?? '')
-  const [reference, setReference] = useState<string | null>(null)
+  const [voices, setVoices] = useState<VoiceRef[]>([])
+  const [reference, setReference] = useState<string>('')
+  // Grabación elegida que aún no se guardó con nombre.
+  const [pending, setPending] = useState<{ path: string; name: string } | null>(null)
   const [steps, setSteps] = useState(30)
   const [semitones, setSemitones] = useState(0)
   const [autoF0, setAutoF0] = useState(true)
   const envReady = tasks?.find((t) => t.id === 'convert_voice')?.available ?? false
   const model = models?.find((m) => m.id === 'seed_vc_f0')
   const track = tracks.find((t) => t.id === trackId) ?? tracks[0]
+
+  useEffect(() => {
+    api.voiceRefsList().then(setVoices).catch((e) => props.onError(errorMessage(e)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const saveVoice = async () => {
+    if (!pending) return
+    try {
+      const list = await api.voiceRefAdd(pending.path, pending.name)
+      setVoices(list)
+      const saved = list.find((v) => v.name.toLowerCase() === pending.name.trim().toLowerCase())
+      if (saved) setReference(saved.path)
+      setPending(null)
+    } catch (e) {
+      props.onError(errorMessage(e))
+    }
+  }
+
+  const removeVoice = async () => {
+    const v = voices.find((x) => x.path === reference)
+    if (!v) return
+    try {
+      setVoices(await api.voiceRefRemove(v.name))
+      setReference('')
+    } catch (e) {
+      props.onError(errorMessage(e))
+    }
+  }
 
   const pickReference = async () => {
     try {
@@ -377,7 +409,7 @@ function VoiceChangeSection(props: Props & { tasks: TaskInfo[] | null; models: M
         directory: false,
         filters: [{ name: tr('Audio'), extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'aac', 'aif', 'aiff'] }],
       })
-      if (typeof picked === 'string') setReference(picked)
+      if (typeof picked === 'string') setPending({ path: picked, name: (picked.split(/[/\\]/).pop() ?? '').replace(/\.[^.]+$/, '') })
     } catch (e) {
       props.onError(errorMessage(e))
     }
@@ -422,13 +454,46 @@ function VoiceChangeSection(props: Props & { tasks: TaskInfo[] | null; models: M
                 ))}
               </select>
             </label>
-            <div className="field">
+            <label className="field">
               <span className="small muted">{tr('Voz de referencia')}</span>
-              <button className="btn small" onClick={pickReference} title={reference ?? undefined}>
-                <Icon name="plus" size={14} /> {reference ? reference.split(/[/\\]/).pop() : tr('Elegir grabación…')}
+              <select value={reference} onChange={(e) => setReference(e.target.value)}>
+                <option value="">{voices.length ? tr('Elige una voz guardada…') : tr('Aún no hay voces guardadas')}</option>
+                {voices.map((v) => (
+                  <option key={v.path} value={v.path}>
+                    {v.name} ({Math.round(v.seconds)} s)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn small" onClick={pickReference}>
+              <Icon name="plus" size={14} /> {tr('Añadir voz…')}
+            </button>
+            {reference && (
+              <button className="btn ghost small" onClick={removeVoice}>
+                <Icon name="trash" size={14} /> {tr('Quitar voz')}
+              </button>
+            )}
+          </div>
+          {pending && (
+            <div className="panel-row">
+              <label className="field grow">
+                <span className="small muted">{tr('Nombre de la voz')}</span>
+                <input
+                  type="text"
+                  value={pending.name}
+                  maxLength={60}
+                  onChange={(e) => setPending({ ...pending, name: e.target.value })}
+                  onKeyDown={(e) => e.key === 'Enter' && saveVoice()}
+                />
+              </label>
+              <button className="btn primary small" disabled={!pending.name.trim()} onClick={saveVoice}>
+                {tr('Guardar voz')}
+              </button>
+              <button className="btn ghost small" onClick={() => setPending(null)}>
+                {tr('Cancelar')}
               </button>
             </div>
-          </div>
+          )}
           <div className="panel-row">
             <label className="field">
               <span className="small muted">{tr('Calidad')}</span>

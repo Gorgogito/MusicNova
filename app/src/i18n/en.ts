@@ -768,7 +768,6 @@ export const en: Record<string, string> = {
   "Paso 2: descargar el modelo Seed-VC de voz cantada (unos 2,5 GB).": "Step 2: download the Seed-VC singing voice model (about 2.5 GB).",
   "Pista a convertir": "Track to convert",
   "Voz de referencia": "Reference voice",
-  "Elegir grabación…": "Choose a recording…",
   "Sube o baja la melodía (por ejemplo, 12 para pasar de voz grave a aguda)": "Raises or lowers the melody (for example, 12 to go from a low voice to a high one)",
   "Transposición": "Transposition",
   "semitonos": "semitones",
@@ -779,4 +778,10 @@ export const en: Record<string, string> = {
   "Cambiando la voz": "Changing the voice",
   "Instalando Seed-VC": "Installing Seed-VC",
   "Cambio de voz": "Voice change",
+  "Elige una voz guardada…": "Choose a saved voice…",
+  "Aún no hay voces guardadas": "No saved voices yet",
+  "Añadir voz…": "Add a voice…",
+  "Quitar voz": "Remove voice",
+  "Nombre de la voz": "Voice name",
+  "Guardar voz": "Save voice",
 }

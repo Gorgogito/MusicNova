@@ -230,6 +230,13 @@ export interface LyricWord {
   prob: number
 }
 
+/** Voz de referencia guardada para el cambio de voz. */
+export interface VoiceRef {
+  name: string
+  path: string
+  seconds: number
+}
+
 export interface LyricLine {
   start: number
   end: number
@@ -632,6 +639,9 @@ export const api = {
   voiceStart: (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean) =>
     invoke<{ job_id: string }>('voice_start', { trackId, reference, steps, semitones, autoF0 }),
   voiceApply: (trackId: string) => invoke<ProjectView>('voice_apply', { trackId }),
+  voiceRefsList: () => invoke<VoiceRef[]>('voice_refs_list'),
+  voiceRefAdd: (path: string, name: string) => invoke<VoiceRef[]>('voice_ref_add', { path, name }),
+  voiceRefRemove: (name: string) => invoke<VoiceRef[]>('voice_ref_remove', { name }),
   instrumentTrackAdd: (name: string, source: InstrumentSource) => invoke<ProjectView>('instrument_track_add', { name, source }),
   instrumentSet: (trackId: string, source: InstrumentSource) => invoke<TrackView>('instrument_set', { trackId, source }),
   instrumentRender: (trackId: string) => invoke<TrackView>('instrument_render', { trackId }),

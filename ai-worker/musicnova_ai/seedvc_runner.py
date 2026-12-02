@@ -88,6 +88,31 @@ def main() -> int:
         )
         started = time.monotonic()
         progress(0.05, "convirtiendo la voz")
+
+        # Avance por trozos: Seed-VC convierte ventanas de 30 s (menos la referencia) y llama al
+        # vocoder una vez por ventana, así que se cuenta ahí y se estima el total por la duración.
+        sr_f0, hop_f0 = 44100, 512
+        window = sr_f0 // hop_f0 * 30
+        ref_frames = min(sf.info(params["reference"]).duration, 25.0) * sr_f0 / hop_f0
+        src_frames = sf.info(params["source"]).duration * sr_f0 / hop_f0
+        total_chunks = max(1, -(-int(src_frames) // max(1, int(window - ref_frames))))
+        done = {"n": 0}
+        load_models = inference.load_models
+
+        def load_with_progress(a):
+            loaded = list(load_models(a))
+            vocoder = loaded[3]
+
+            def counted(x):
+                y = vocoder(x)
+                done["n"] += 1
+                progress(0.08 + 0.9 * min(1.0, done["n"] / total_chunks), "convirtiendo la voz")
+                return y
+
+            loaded[3] = counted
+            return tuple(loaded)
+
+        inference.load_models = load_with_progress
         inference.main(args)
         if not written:
             raise RuntimeError("Seed-VC no produjo audio")
