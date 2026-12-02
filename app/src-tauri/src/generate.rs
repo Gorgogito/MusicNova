@@ -271,6 +271,87 @@ pub async fn generate_apply(app: AppHandle, track: String) -> Result<ProjectView
     .map_err(err)?
 }
 
+// ---- Voice Studio: cambio de voz -------------------------------------------------------
+
+/// Seed-VC trabaja a 44,1 kHz con la voz de referencia más corta de 30 s.
+const VC_RATE: u32 = 44_100;
+const VC_REFERENCE_MAX_SECS: f64 = 30.0;
+const VC_REFERENCE_MIN_SECS: f64 = 3.0;
+pub const VC_STEPS: (u32, u32) = (8, 100);
+
+/// Lanza el cambio de voz de una pista (voz aislada o cualquier pista cantada) con Seed-VC,
+/// usando como destino el timbre de una grabación de referencia.
+#[tauri::command]
+pub async fn voice_start(
+    app: AppHandle,
+    track_id: Uuid,
+    reference: String,
+    steps: Option<u32>,
+    semitones: Option<i32>,
+    auto_f0: Option<bool>,
+) -> Result<Value, String> {
+    let app2 = app.clone();
+    let (input, reference_wav) = tauri::async_runtime::spawn_blocking(move || {
+        let state = app2.state::<AppState>();
+        let (dir, _) = session_snapshot(&state)?;
+        let cache = dir.join("cache");
+        std::fs::create_dir_all(&cache).map_err(err)?;
+        let (buf, _) = render_track_audio(&state, track_id)?;
+        if buf.frames() == 0 {
+            return Err("la pista está vacía".to_string());
+        }
+        let input = cache.join(format!("voice_input_{track_id}.wav"));
+        audio::write_wav_f32(&input, &audio::resample(&buf, VC_RATE).map_err(err)?).map_err(err)?;
+
+        let mut refb = audio::decode_file(std::path::Path::new(&reference)).map_err(|e| format!("no se pudo leer la referencia: {e}"))?;
+        if refb.duration_secs() < VC_REFERENCE_MIN_SECS {
+            return Err(format!("la referencia dura menos de {VC_REFERENCE_MIN_SECS} s; usa una grabación de 5 a 30 s"));
+        }
+        let keep = (VC_REFERENCE_MAX_SECS * refb.sample_rate as f64) as usize * 2;
+        refb.data.truncate(keep);
+        let reference_wav = cache.join("voice_reference.wav");
+        audio::write_wav_f32(&reference_wav, &audio::resample(&refb, VC_RATE).map_err(err)?).map_err(err)?;
+        Ok((input, reference_wav))
+    })
+    .await
+    .map_err(err)??;
+    let state = app.state::<AppState>();
+    let (dir, _) = session_snapshot(&state)?;
+    let params = json!({
+        "input": input,
+        "reference": reference_wav,
+        "output": dir.join("cache").join(format!("voice_{track_id}.wav")),
+        "steps": steps.unwrap_or(30).clamp(VC_STEPS.0, VC_STEPS.1),
+        "semitones": semitones.unwrap_or(0).clamp(-24, 24),
+        "auto_f0": auto_f0.unwrap_or(true),
+    });
+    state.worker.clone().call("tasks.run", json!({ "task": "convert_voice", "params": params })).await
+}
+
+/// Añade la voz convertida como pista nueva; la original no se toca (se puede comparar).
+#[tauri::command]
+pub async fn voice_apply(app: AppHandle, track_id: Uuid) -> Result<ProjectView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (dir, project) = session_snapshot(&state)?;
+        let info = project.tracks.iter().find(|t| t.id == track_id).ok_or("pista desconocida")?.clone();
+        let cache = dir.join("cache").join(format!("voice_{track_id}.wav"));
+        let buf = audio::decode_file(&cache).map_err(|_| "el cambio de voz no produjo audio".to_string())?;
+        let rate = state.engine()?.sample_rate();
+        let buf = audio::resample(&buf, rate).map_err(err)?;
+        let id = Uuid::new_v4().simple().to_string();
+        let base = crate::i18n::name_with("{} · nueva voz", &info.name);
+        let taken = |n: &str| project.tracks.iter().any(|t| t.name == n);
+        let name = (1..).map(|k| if k == 1 { base.clone() } else { format!("{base} {k}") }).find(|n| !taken(n)).unwrap();
+        let view = add_buffer_track(&state, &buf, format!("{GENERATED_DIR}voice-{}.flac", &id[..8]), name, None, 0.0)?;
+        let _ = std::fs::remove_file(cache);
+        let _ = std::fs::remove_file(dir.join("cache").join(format!("voice_input_{track_id}.wav")));
+        Ok(view)
+    })
+    .await
+    .map_err(err)?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

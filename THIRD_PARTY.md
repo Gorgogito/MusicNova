@@ -41,6 +41,7 @@ Algoritmos implementados desde cero en `crates/mn-fx`: filtros del «Audio EQ Co
 | ONNX Runtime | VAD de faster-whisper y modelo de Basic Pitch | MIT |
 | ACE-Step 1.5 (código, en un entorno de Python aparte con PyTorch 2.7.1, transformers, diffusers y accelerate) | Generación de acompañamientos; se descarga desde la aplicación en un commit fijo | MIT (ACE-Step); Apache-2.0 / BSD (dependencias) |
 | torchcrepe (Max Morrison) con los pesos de CREPE «full» y «tiny» incluidos en el paquete (Kim et al., 2018) | Tono de la voz y curvas de tono de las notas | MIT (código y pesos) |
+| Seed-VC (Plachtaa, código en un entorno de Python aparte con PyTorch 2.7.1, transformers y librosa; solo se extrae `VectorQuantize` de descript-audio-codec) | Cambio de voz (Voice Studio); se descarga desde la aplicación en un commit fijo | GPL-3.0 (código) / MIT (descript-audio-codec) |
 | Matchering 2.0 (sergree) | Master por referencia | GPL-3.0 |
 | statsmodels, pandas, resampy | Dependencias de Matchering | BSD-3-Clause / BSD-3-Clause / ISC |
 | NVIDIA cuBLAS para CUDA 12 (`nvidia-cublas-cu12`) | Whisper en GPU (solo se instala con pip; no se incluye en el repositorio) | Licencia NVIDIA de redistribución de CUDA |
@@ -57,6 +58,7 @@ Cada una se verifica con SHA-256 y la app muestra su licencia antes de descargar
 | Beat This! final0 y small0 (CPJKU, JKU Linz) | MIT (código y pesos) | cloud.cp.jku.at |
 | Whisper large-v3, large-v3 turbo y small (OpenAI) en formato CTranslate2 | MIT | huggingface.co/Systran, huggingface.co/deepdml |
 | Opus-MT (Helsinki-NLP; Tiedemann y Thottingal, 2020) en formato CTranslate2 (michaelfeil): en↔es, en↔fr, en↔de, en→it/pt/es/fr y it/pt/es/fr→en | CC BY 4.0 (hay que citar al autor) | huggingface.co/michaelfeil |
+| Seed-VC · voz cantada (Plachta), BigVGAN v2 44 kHz (NVIDIA), RMVPE (RVC-Project), CAM++ (FunASR) y Whisper small (OpenAI) | GPL-3.0 / MIT / MIT / Apache-2.0 / Apache-2.0 | huggingface.co/Plachta, huggingface.co/nvidia, huggingface.co/lj1995, huggingface.co/funasr, huggingface.co/openai |
 | PANNs Cnn14 y Cnn10 (Kong et al., 2020) | CC BY 4.0 (pesos) | zenodo.org/records/3987831 |
 | BTC, vocabulario amplio (`btc_model_large_voca.pt`) | MIT | github.com/jayg996/BTC-ISMIR19 (commit `2682317b`) |
 | DeepFilterNet3 (grafos ONNX) | MIT o Apache-2.0 | github.com/Rikorose/DeepFilterNet (commit `84d57ec2`) |

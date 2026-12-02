@@ -60,15 +60,24 @@ def kill_tree(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-def run_runner(params: dict[str, Any], job: Job, python: Path, source: Path) -> dict[str, Any]:
+def run_runner(
+    params: dict[str, Any],
+    job: Job,
+    python: Path,
+    source: Path,
+    runner: Path | None = None,
+    name: str = "ACE-Step",
+    cwd: Path | None = None,
+) -> dict[str, Any]:
     """Lanza el runner y sigue su salida; lo mata si se cancela el trabajo."""
-    with tempfile.TemporaryDirectory(prefix="mn_acestep_", ignore_cleanup_errors=True) as tmp:
+    runner = runner or RUNNER
+    with tempfile.TemporaryDirectory(prefix="mn_runner_", ignore_cleanup_errors=True) as tmp:
         pfile = Path(tmp) / "params.json"
         pfile.write_text(json.dumps(params, ensure_ascii=False), encoding="utf-8")
         env = {**os.environ, "PYTHONPATH": str(source), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
         proc = subprocess.Popen(
-            [str(python), "-u", str(RUNNER), str(pfile)],
-            cwd=tmp,
+            [str(python), "-u", str(runner), str(pfile)],
+            cwd=str(cwd) if cwd else tmp,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -116,7 +125,7 @@ def run_runner(params: dict[str, Any], job: Job, python: Path, source: Path) -> 
             proc.wait()
         if result is None:
             detail = error or "\n".join(tail[-8:]) or f"código {proc.returncode}"
-            raise RuntimeError(f"ACE-Step falló: {detail}")
+            raise RuntimeError(f"{name} falló: {detail}")
         return result
 
 

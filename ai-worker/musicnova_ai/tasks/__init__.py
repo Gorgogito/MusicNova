@@ -55,7 +55,7 @@ def register(cls: type[Task]) -> type[Task]:
 
 
 # Las tareas se registran al importar sus módulos.
-from . import analysis, denoise, drums, generation, lyrics, mastering, separation, transcription, translation  # noqa: E402,F401
+from . import analysis, denoise, drums, generation, lyrics, mastering, separation, transcription, translation, voice  # noqa: E402,F401
 
 # Lo que instala cada tarea en la app instalada (todo lo que puede usar).
 _REQUIRES = {

@@ -1752,6 +1752,8 @@ pub fn run() {
             generate::denoise_voice_apply,
             generate::generate_start,
             generate::generate_apply,
+            generate::voice_start,
+            generate::voice_apply,
             instruments::instrument_track_add,
             instruments::instrument_set,
             instruments::instrument_render,

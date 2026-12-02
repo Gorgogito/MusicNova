@@ -15,6 +15,7 @@ const TASK_LABELS: Record<string, string> = {
   transcription: tr('Audio a MIDI'),
   instruments: tr('Detección de instrumentos'),
   generation: tr('Acompañamientos (IA generativa)'),
+  voice: tr('Cambio de voz'),
   denoise: tr('Limpieza de ruido'),
   tool: tr('Herramientas'),
 }

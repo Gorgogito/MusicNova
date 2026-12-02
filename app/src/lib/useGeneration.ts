@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorMessage, events, type GeneratedTrack, type ProjectView } from './api'
 import { tr } from '../i18n'
 
-export type GenerationKind = 'voice' | 'generate' | 'install'
+export type GenerationKind = 'voice' | 'generate' | 'install' | 'vc' | 'install_vc'
 
 export interface GenerationJob {
   kind: GenerationKind
@@ -18,6 +18,8 @@ export const GENERATION_LABEL: Record<GenerationKind, string> = {
   voice: tr('Limpiando la voz'),
   generate: tr('Generando acompañamiento'),
   install: tr('Instalando ACE-Step'),
+  vc: tr('Cambiando la voz'),
+  install_vc: tr('Instalando Seed-VC'),
 }
 
 /** Sigue el trabajo de IA generativa en curso (uno a la vez; vive en App). */
@@ -44,7 +46,9 @@ export function useGeneration(onProject: (p: ProjectView) => void, onInstalled: 
               ? api.denoiseVoiceApply(current.target!).then(cb.current.onProject)
               : current.kind === 'generate'
                 ? api.generateApply(current.target as GeneratedTrack).then(cb.current.onProject)
-                : Promise.resolve(cb.current.onInstalled())
+                : current.kind === 'vc'
+                  ? api.voiceApply(current.target!).then(cb.current.onProject)
+                  : Promise.resolve(cb.current.onInstalled())
           apply.catch((e) => onError(errorMessage(e))).finally(() => setJob(null))
           break
         }
@@ -96,12 +100,21 @@ export function useGeneration(onProject: (p: ProjectView) => void, onInstalled: 
     () => run('install', null, () => api.worker<{ job_id: string }>('tasks.run', { task: 'install_acestep', params: {} })),
     [run],
   )
+  const changeVoice = useCallback(
+    (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean) =>
+      run('vc', trackId, () => api.voiceStart(trackId, reference, steps, semitones, autoF0)),
+    [run],
+  )
+  const installSeedVc = useCallback(
+    () => run('install_vc', null, () => api.worker<{ job_id: string }>('tasks.run', { task: 'install_seedvc', params: {} })),
+    [run],
+  )
   const cancel = useCallback(() => {
     const id = jobRef.current?.jobId
     if (id) api.worker('jobs.cancel', { job_id: id }).catch((e) => onError(errorMessage(e)))
   }, [onError])
 
-  return { job, cleanVoice, generate, installAceStep, cancel }
+  return { job, cleanVoice, generate, installAceStep, changeVoice, installSeedVc, cancel }
 }
 
 export type GenerationJobs = ReturnType<typeof useGeneration>

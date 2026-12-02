@@ -629,6 +629,9 @@ export const api = {
   generateStart: (track: GeneratedTrack, caption: string, context: 'audible' | 'original', steps: number, seed: number | null) =>
     invoke<{ job_id: string }>('generate_start', { track, caption, context, steps, seed }),
   generateApply: (track: GeneratedTrack) => invoke<ProjectView>('generate_apply', { track }),
+  voiceStart: (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean) =>
+    invoke<{ job_id: string }>('voice_start', { trackId, reference, steps, semitones, autoF0 }),
+  voiceApply: (trackId: string) => invoke<ProjectView>('voice_apply', { trackId }),
   instrumentTrackAdd: (name: string, source: InstrumentSource) => invoke<ProjectView>('instrument_track_add', { name, source }),
   instrumentSet: (trackId: string, source: InstrumentSource) => invoke<TrackView>('instrument_set', { trackId, source }),
   instrumentRender: (trackId: string) => invoke<TrackView>('instrument_render', { trackId }),

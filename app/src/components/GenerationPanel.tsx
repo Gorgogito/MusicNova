@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { open } from '@tauri-apps/plugin-dialog'
 import { api, errorMessage, type DenoiseSettings, type GeneratedTrack, type ModelInfo, type ProjectView, type TrackView } from '../lib/api'
 import { keyName, type Notation } from '../lib/chords'
 import { formatTime } from '../lib/format'
@@ -93,6 +94,9 @@ export function GenerationPanel(props: Props) {
         <div className="progress">
           <div style={{ width: `${job.progress * 100}%` }} />
         </div>
+        {job.kind === 'vc' && (
+          <span className="small muted">{tr('Seed-VC convierte la voz a trozos de 30 s; una canción entera puede tardar varios minutos. Puedes seguir usando la aplicación.')}</span>
+        )}
         {job.kind === 'generate' && (
           <span className="small muted">{tr('ACE-Step tarda varios minutos por pista en una GPU de 8 GB; puedes seguir usando la aplicación.')}</span>
         )}
@@ -105,6 +109,7 @@ export function GenerationPanel(props: Props) {
       {!workerReady && <span className="muted">{tr('El proceso de IA se está iniciando…')}</span>}
       <DenoiseSection {...props} models={models} />
       <GenerateSection {...props} tasks={tasks} models={models} />
+      <VoiceChangeSection {...props} tasks={tasks} models={models} />
     </div>
   )
 }
@@ -338,6 +343,123 @@ function GenerateSection(props: Props & { tasks: TaskInfo[] | null; models: Mode
               ? tr('Se usarán {bpm} BPM, {meter}/4 y {key} del análisis.', { bpm: Math.round(analysis.bpm), meter: analysis.beats_per_bar, key: keyName(analysis.key.tonic, analysis.key.mode as 'major' | 'minor', notation) })
               : tr('Analiza la canción antes para darle a ACE-Step el tempo y la tonalidad.')}{' '}
             {tr('Cada generación se añade como pista nueva; puedes generar varias y quedarte con la mejor.')}
+          </span>
+        </>
+      )}
+    </section>
+  )
+}
+
+// ---- Voice Studio: cambio de voz ----------------------------------------------------------
+
+const VC_QUALITY = [
+  { steps: 15, label: tr('Rápida (15 pasos)') },
+  { steps: 30, label: tr('Normal (30 pasos)') },
+  { steps: 50, label: tr('Alta (50 pasos)') },
+]
+
+function VoiceChangeSection(props: Props & { tasks: TaskInfo[] | null; models: ModelInfo[] | null }) {
+  const { project, jobs, workerReady, tasks, models } = props
+  const tracks = useMemo(() => project.tracks.filter((t) => t.kind !== 'mix'), [project.tracks])
+  const [trackId, setTrackId] = useState(() => (tracks.find((t) => t.kind === 'vocals') ?? tracks.find(isVoice) ?? tracks[0])?.id ?? '')
+  const [reference, setReference] = useState<string | null>(null)
+  const [steps, setSteps] = useState(30)
+  const [semitones, setSemitones] = useState(0)
+  const [autoF0, setAutoF0] = useState(true)
+  const envReady = tasks?.find((t) => t.id === 'convert_voice')?.available ?? false
+  const model = models?.find((m) => m.id === 'seed_vc_f0')
+  const track = tracks.find((t) => t.id === trackId) ?? tracks[0]
+
+  const pickReference = async () => {
+    try {
+      const picked = await open({
+        multiple: false,
+        directory: false,
+        filters: [{ name: tr('Audio'), extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'aac', 'aif', 'aiff'] }],
+      })
+      if (typeof picked === 'string') setReference(picked)
+    } catch (e) {
+      props.onError(errorMessage(e))
+    }
+  }
+
+  return (
+    <section className="tx-section">
+      <h3>
+        <Icon name="mic" size={16} /> {tr('Voice Studio: cambiar la voz')}
+      </h3>
+      <p className="small muted">
+        {tr('Cambia el timbre de una pista cantada por el de otra voz a partir de una grabación de referencia (5 a 30 s), conservando la melodía y la letra. Usa Seed-VC (GPL-3.0), sin entrenar nada. Usa solo voces propias o con permiso de quien canta.')}
+      </p>
+      {tasks === null || models === null ? (
+        <span className="small muted">{tr('Comprobando Seed-VC…')}</span>
+      ) : !envReady ? (
+        <div className="panel-row">
+          <span className="small">
+            {tr('Paso 1: instalar el entorno de Seed-VC (Python aparte con PyTorch 2.7 para CUDA, unos 3 GB). Solo se hace una vez.')}
+          </span>
+          <button className="btn primary" disabled={!workerReady} onClick={jobs.installSeedVc}>
+            <Icon name="download" size={16} /> {tr('Instalar entorno')}
+          </button>
+        </div>
+      ) : !model?.installed ? (
+        <div className="panel-row">
+          <span className="small">{tr('Paso 2: descargar el modelo Seed-VC de voz cantada (unos 2,5 GB).')}</span>
+          <button className="btn primary" onClick={props.onOpenModels}>
+            <Icon name="download" size={16} /> {tr('Ver modelos')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="panel-row">
+            <label className="field">
+              <span className="small muted">{tr('Pista a convertir')}</span>
+              <select value={track?.id ?? ''} onChange={(e) => setTrackId(e.target.value)}>
+                {tracks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="field">
+              <span className="small muted">{tr('Voz de referencia')}</span>
+              <button className="btn small" onClick={pickReference} title={reference ?? undefined}>
+                <Icon name="plus" size={14} /> {reference ? reference.split(/[/\\]/).pop() : tr('Elegir grabación…')}
+              </button>
+            </div>
+          </div>
+          <div className="panel-row">
+            <label className="field">
+              <span className="small muted">{tr('Calidad')}</span>
+              <select value={steps} onChange={(e) => setSteps(Number(e.target.value))}>
+                {VC_QUALITY.map((q) => (
+                  <option key={q.steps} value={q.steps}>
+                    {q.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" title={tr('Sube o baja la melodía (por ejemplo, 12 para pasar de voz grave a aguda)')}>
+              <span className="small muted">
+                {tr('Transposición')}: {semitones > 0 ? '+' : ''}
+                {semitones} {tr('semitonos')}
+              </span>
+              <input type="range" min={-12} max={12} step={1} value={semitones} onChange={(e) => setSemitones(Number(e.target.value))} />
+            </label>
+            <label className="check small" title={tr('Acerca el tono de la voz original al registro de la referencia')}>
+              <input type="checkbox" checked={autoF0} onChange={(e) => setAutoF0(e.target.checked)} /> {tr('Ajustar al registro de la referencia')}
+            </label>
+            <button
+              className="btn primary"
+              disabled={!workerReady || !track || !reference}
+              onClick={() => track && reference && jobs.changeVoice(track.id, reference, steps, semitones, autoF0)}
+            >
+              <Icon name="mic" size={16} /> {tr('Cambiar voz')}
+            </button>
+          </div>
+          <span className="small muted">
+            {tr('El resultado se añade como pista nueva, sin tocar la original. Funciona mejor con la voz aislada (stem de voz).')}
           </span>
         </>
       )}
