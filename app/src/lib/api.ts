@@ -183,6 +183,9 @@ export interface PracticeSettings {
   loop_end: number
   metronome: boolean
   metronome_gain_db: number
+  /** Golpes por pulso: 1, 2 (corcheas), 3 (tresillos) o 4 (semicorcheas). */
+  metronome_subdivision: number
+  metronome_sound: 'click' | 'wood' | 'hat'
   bpm: number
   beat_offset: number
   beats_per_bar: number

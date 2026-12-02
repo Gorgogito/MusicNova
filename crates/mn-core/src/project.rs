@@ -237,6 +237,16 @@ pub enum BeatSource {
     Detected,
 }
 
+/// Timbre del metrónomo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MetronomeSound {
+    #[default]
+    Click,
+    Wood,
+    Hat,
+}
+
 /// Ajustes de práctica guardados con el proyecto.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -250,6 +260,9 @@ pub struct PracticeSettings {
     pub loop_end: f64,
     pub metronome: bool,
     pub metronome_gain_db: f32,
+    /// Golpes por pulso: 1 (solo pulsos), 2 (corcheas), 3 (tresillos) o 4 (semicorcheas).
+    pub metronome_subdivision: u32,
+    pub metronome_sound: MetronomeSound,
     /// Tempo de la canción para el metrónomo manual.
     pub bpm: f64,
     /// Segundo en el que cae el primer pulso.
@@ -279,6 +292,8 @@ impl Default for PracticeSettings {
             loop_end: 0.0,
             metronome: false,
             metronome_gain_db: -6.0,
+            metronome_subdivision: 1,
+            metronome_sound: MetronomeSound::Click,
             bpm: 120.0,
             beat_offset: 0.0,
             beats_per_bar: 4,

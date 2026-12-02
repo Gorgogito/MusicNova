@@ -8,6 +8,8 @@ interface Props {
   practice: PracticeSettings
   position: number
   duration: number
+  /** Hay pulsos detectados con los que seguir la canción. */
+  hasBeats: boolean
   onChange: (patch: Partial<PracticeSettings>) => void
   onSeek: (t: number) => void
 }
@@ -15,7 +17,7 @@ interface Props {
 const pct = (v: number) => `${Math.round(v * 100)}%`
 const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`)
 
-export function PracticePanel({ practice: p, position, duration, onChange, onSeek }: Props) {
+export function PracticePanel({ practice: p, position, duration, hasBeats, onChange, onSeek }: Props) {
   const taps = useRef<number[]>([])
   const [editing, setEditing] = useState<string | null>(null)
 
@@ -149,6 +151,18 @@ export function PracticePanel({ practice: p, position, duration, onChange, onSee
             <span />
           </label>
         </header>
+        <label className="inline small" title={tr('Con «Seguir la canción» el metrónomo acompaña los cambios de tempo detectados')}>
+          {tr('Tempo')}
+          <select
+            className="compact"
+            value={hasBeats ? p.beat_source : 'manual'}
+            disabled={!hasBeats}
+            onChange={(e) => onChange({ beat_source: e.target.value as PracticeSettings['beat_source'] })}
+          >
+            <option value="detected">{tr('Seguir la canción')}</option>
+            <option value="manual">{tr('Fijo')}</option>
+          </select>
+        </label>
         <div className="stepper">
           <input
             className="num"
@@ -191,6 +205,24 @@ export function PracticePanel({ practice: p, position, duration, onChange, onSee
             aria-label={tr('Volumen del metrónomo')}
             title={tr('Volumen {db} dB', { db: p.metronome_gain_db })}
           />
+        </div>
+        <div className="stepper">
+          <select className="compact" value={p.metronome_subdivision} onChange={(e) => onChange({ metronome_subdivision: Number(e.target.value) })} aria-label={tr('Subdivisión')}>
+            <option value={1}>{tr('Pulsos')}</option>
+            <option value={2}>{tr('Corcheas')}</option>
+            <option value={3}>{tr('Tresillos')}</option>
+            <option value={4}>{tr('Semicorcheas')}</option>
+          </select>
+          <select
+            className="compact"
+            value={p.metronome_sound}
+            onChange={(e) => onChange({ metronome_sound: e.target.value as PracticeSettings['metronome_sound'] })}
+            aria-label={tr('Sonido')}
+          >
+            <option value="click">{tr('Clic')}</option>
+            <option value="wood">{tr('Madera')}</option>
+            <option value="hat">{tr('Charles')}</option>
+          </select>
         </div>
         <label className="inline small">
           {tr('Cuenta previa')}

@@ -881,6 +881,7 @@ export function StudioView({
           practice={practice}
           position={position}
           duration={duration}
+          hasBeats={!!analysis && analysis.beats.length > 0}
           onChange={onPracticeChange}
           onSeek={seek}
         />

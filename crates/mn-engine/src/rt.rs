@@ -34,6 +34,8 @@ pub(crate) const MAX_IN_FRAMES: usize = (BLOCK as f64 * MAX_TEMPO) as usize + 4;
 enum ClickKind {
     Normal,
     Accent,
+    /// Subdivisión del pulso (corchea, tresillo o semicorchea).
+    Sub,
     /// Barrido de calibración de latencia.
     Chirp,
 }
@@ -89,8 +91,13 @@ pub struct RtState {
     count_in_until: Option<u64>,
     output_clock: u64,
     /// Golpes detectados en el bloque actual: (frame de entrada, acento).
-    block_beats: [(usize, bool); 16],
+    block_beats: [(usize, ClickKind); 16],
     block_beats_len: usize,
+    /// Subdivisiones por pulso (1 = ninguna) y las que quedan por sonar tras el último pulso.
+    subdivision: u32,
+    sub_frames: [u64; 3],
+    sub_len: usize,
+    sub_idx: usize,
 
     scratch_in: Vec<f32>,
     scratch_out: Vec<f32>,
@@ -167,8 +174,12 @@ impl RtState {
             voice: None,
             count_in_until: None,
             output_clock: 0,
-            block_beats: [(0, false); 16],
+            block_beats: [(0, ClickKind::Normal); 16],
             block_beats_len: 0,
+            subdivision: 1,
+            sub_frames: [0; 3],
+            sub_len: 0,
+            sub_idx: 0,
             scratch_in: vec![0.0; MAX_IN_FRAMES * 2],
             scratch_out: vec![0.0; BLOCK * 2],
             src_pos: vec![u64::MAX; MAX_IN_FRAMES],
@@ -339,6 +350,8 @@ impl RtState {
             Some(g) => g.frames.partition_point(|&b| b < self.position),
             None => 0,
         };
+        self.sub_len = 0;
+        self.sub_idx = 0;
     }
 
     fn after_jump(&mut self) {
@@ -461,6 +474,12 @@ impl RtState {
             Command::SetMetronome { enabled, gain } => {
                 self.metronome_on = enabled;
                 self.metronome_gain = gain;
+            }
+            Command::SetMetronomeStyle { subdivision, sound } => {
+                self.subdivision = subdivision.clamp(1, 4);
+                self.clicks.set_sound(sound);
+                self.sub_len = 0;
+                self.sub_idx = 0;
             }
             Command::SetSidechain(id, source) => {
                 if let Some(t) = find(&mut self.tracks, id) {
@@ -602,11 +621,35 @@ impl RtState {
                 if self.next_beat < g.frames.len() && g.frames[self.next_beat] <= p {
                     if self.block_beats_len < self.block_beats.len() {
                         let accent = g.is_downbeat(self.next_beat);
-                        self.block_beats[self.block_beats_len] = (f, accent);
+                        self.block_beats[self.block_beats_len] = (f, ClickKind::beat(accent));
                         self.block_beats_len += 1;
+                    }
+                    // Subdivisiones: reparte el intervalo hasta el pulso siguiente (o el anterior, en el último).
+                    let i = self.next_beat;
+                    let interval = if i + 1 < g.frames.len() {
+                        g.frames[i + 1] - g.frames[i]
+                    } else if i > 0 {
+                        g.frames[i] - g.frames[i - 1]
+                    } else {
+                        0
+                    };
+                    self.sub_len = 0;
+                    self.sub_idx = 0;
+                    if self.subdivision > 1 && interval > 0 {
+                        for k in 1..self.subdivision as usize {
+                            self.sub_frames[k - 1] = g.frames[i] + interval * k as u64 / self.subdivision as u64;
+                        }
+                        self.sub_len = self.subdivision as usize - 1;
                     }
                     self.next_beat += 1;
                 }
+            }
+            if self.sub_idx < self.sub_len && self.sub_frames[self.sub_idx] <= p {
+                if self.block_beats_len < self.block_beats.len() {
+                    self.block_beats[self.block_beats_len] = (f, ClickKind::Sub);
+                    self.block_beats_len += 1;
+                }
+                self.sub_idx += 1;
             }
             if self.playing && (p < length || self.free_run) {
                 self.src_pos[f] = p;
@@ -706,9 +749,9 @@ impl RtState {
             self.mix_source(n, false);
             self.live_inject = false;
             for k in 0..self.block_beats_len {
-                let (f, accent) = self.block_beats[k];
+                let (f, kind) = self.block_beats[k];
                 if self.metronome_on {
-                    self.push_click(self.output_clock + f as u64 + self.output_latency() as u64, ClickKind::beat(accent));
+                    self.push_click(self.output_clock + f as u64 + self.output_latency() as u64, kind);
                 }
             }
         } else {
@@ -719,11 +762,11 @@ impl RtState {
             let (inp, out) = (&self.scratch_in[..input * 2], &mut self.scratch_out[..n * 2]);
             self.stretch.process(inp, out);
             for k in 0..self.block_beats_len {
-                let (f, accent) = self.block_beats[k];
+                let (f, kind) = self.block_beats[k];
                 if self.metronome_on {
                     let offset = if input > 0 { (f as f64 / input as f64 * n as f64) as u64 } else { 0 };
                     // Los golpes se retrasan lo mismo que el audio estirado.
-                    self.push_click(self.output_clock + offset + delay + self.output_latency() as u64, ClickKind::beat(accent));
+                    self.push_click(self.output_clock + offset + delay + self.output_latency() as u64, kind);
                 }
             }
         }
@@ -746,9 +789,10 @@ impl RtState {
             }
             if let Some((kind, pos)) = self.voice {
                 let (wave, gain) = match kind {
-                    ClickKind::Accent => (&self.clicks.accent, self.metronome_gain.max(0.3)),
-                    ClickKind::Normal => (&self.clicks.normal, self.metronome_gain.max(0.3)),
-                    ClickKind::Chirp => (&self.clicks.chirp, 1.0),
+                    ClickKind::Accent => (self.clicks.accent(), self.metronome_gain.max(0.3)),
+                    ClickKind::Normal => (self.clicks.normal(), self.metronome_gain.max(0.3)),
+                    ClickKind::Sub => (self.clicks.sub(), self.metronome_gain.max(0.3)),
+                    ClickKind::Chirp => (&self.clicks.chirp[..], 1.0),
                 };
                 if pos < wave.len() {
                     let s = wave[pos] * gain;

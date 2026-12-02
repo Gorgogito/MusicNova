@@ -27,7 +27,7 @@ use mn_core::mix::{mixdown, render_track, ClipFrames, MixInput};
 use mn_core::peaks::{compute_peaks, Peaks};
 use mn_core::master::{auto_master, with_auto_limiter};
 use mn_core::project::{
-    clip_frames, sanitize_clips, sanitize_dir_name, BeatSource, Clip, MasterSettings, PracticeSettings, Project, TrackInfo, TrackKind, PROJECT_FILE,
+    clip_frames, sanitize_clips, sanitize_dir_name, BeatSource, Clip, MasterSettings, MetronomeSound, PracticeSettings, Project, TrackInfo, TrackKind, PROJECT_FILE,
 };
 use mn_engine::{Engine, InputChannels, InputDeviceInfo, InputInfo, LatencyReport, TrackId};
 use mn_fx::{loudness, EffectSlot};
@@ -586,6 +586,12 @@ fn apply_practice(
     let (start, end) = ((p.loop_start.max(0.0) * rate) as u64, (p.loop_end.max(0.0) * rate) as u64);
     engine.set_loop(p.loop_enabled, start, end).map_err(err)?;
     engine.set_metronome(p.metronome, p.metronome_gain_db).map_err(err)?;
+    let sound = match p.metronome_sound {
+        MetronomeSound::Click => mn_engine::ClickSound::Click,
+        MetronomeSound::Wood => mn_engine::ClickSound::Wood,
+        MetronomeSound::Hat => mn_engine::ClickSound::Hat,
+    };
+    engine.set_metronome_style(p.metronome_subdivision, sound).map_err(err)?;
     let grid_changed = prev.map_or(true, |q| {
         q.bpm != p.bpm || q.beat_offset != p.beat_offset || q.beats_per_bar != p.beats_per_bar || q.beat_source != p.beat_source
     });
@@ -612,6 +618,7 @@ fn sanitize_practice(mut p: PracticeSettings) -> PracticeSettings {
     p.beats_per_bar = p.beats_per_bar.clamp(1, 16);
     p.count_in_bars = p.count_in_bars.min(4);
     p.metronome_gain_db = p.metronome_gain_db.clamp(-40.0, 6.0);
+    p.metronome_subdivision = p.metronome_subdivision.clamp(1, 4);
     if p.loop_end <= p.loop_start {
         p.loop_enabled = false;
     }

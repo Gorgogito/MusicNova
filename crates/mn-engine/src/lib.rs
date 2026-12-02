@@ -12,6 +12,7 @@
 //! latencia.
 
 mod click;
+pub use click::ClickSound;
 mod input;
 mod live;
 #[cfg(windows)]
@@ -188,6 +189,7 @@ pub(crate) enum Command {
     SetLoop { enabled: bool, start: u64, end: u64 },
     SetBeats(Box<BeatGrid>),
     SetMetronome { enabled: bool, gain: f32 },
+    SetMetronomeStyle { subdivision: u32, sound: ClickSound },
     /// Sustituye la cadena de efectos de una pista (`None` = bus máster).
     SetChain(Option<TrackId>, Box<Chain>),
     SetSidechain(TrackId, Option<TrackId>),
@@ -596,6 +598,11 @@ impl Engine {
         self.send(Command::SetMetronome { enabled, gain: mn_core::mix::db_to_gain(gain_db) })
     }
 
+    /// Subdivisiones por pulso (1 a 4) y timbre del metrónomo.
+    pub fn set_metronome_style(&self, subdivision: u32, sound: ClickSound) -> Result<(), EngineError> {
+        self.send(Command::SetMetronomeStyle { subdivision, sound })
+    }
+
     /// Lee el estado del transporte y reinicia los medidores de pico.
     pub fn state(&self) -> TransportState {
         let sh = &self.shared;
@@ -939,6 +946,24 @@ mod tests {
         let energy = |from: usize| out[from * 2..(from + 800) * 2].iter().map(|s| s.abs()).sum::<f32>();
         assert!(energy(0) > 1.0 && energy(24_000) > 1.0, "debe sonar en cada pulso");
         assert!(energy(12_000) < 1e-6, "silencio entre pulsos");
+    }
+
+    #[test]
+    fn metronome_subdivisions_follow_uneven_beats() {
+        let (mut rt, mut tx) = rt_with(vec![track(1, 0.0, RATE as usize * 3)]);
+        // Pulsos cada 24 000 frames y luego cada 12 000 (cambio de tempo): las subdivisiones los siguen.
+        let beats = vec![0, 24_000, 48_000, 60_000, 72_000];
+        tx.push(Command::SetBeats(Box::new(BeatGrid { frames: beats, beats_per_bar: 4, downbeat_offset: 0, accents: Vec::new() }))).ok();
+        tx.push(Command::SetMetronome { enabled: true, gain: 1.0 }).ok();
+        tx.push(Command::SetMetronomeStyle { subdivision: 2, sound: ClickSound::Wood }).ok();
+        tx.push(Command::Play).ok();
+        let mut out = vec![0.0f32; 2 * 78_000];
+        rt.render(&mut out, 2);
+        let energy = |from: usize| out[from * 2..(from + 600) * 2].iter().map(|s| s.abs()).sum::<f32>();
+        for at in [0, 12_000, 24_000, 36_000, 48_000, 54_000, 60_000, 66_000] {
+            assert!(energy(at) > 0.5, "debe sonar en {at}");
+        }
+        assert!(energy(6_000) < 1e-6 && energy(18_000) < 1e-6, "silencio entre golpes");
     }
 
     #[test]
