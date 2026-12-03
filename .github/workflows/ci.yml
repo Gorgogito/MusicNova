@@ -41,7 +41,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       # Solo las dependencias ligeras: las pruebas que necesitan modelos o PyTorch se omiten solas.
-      - run: pip install -e ".[dev]" numpy scipy soundfile
+      - run: pip install -e ".[dev]" numpy scipy soundfile librosa onnxruntime
       - run: python -m pytest -q
 
   rust:
