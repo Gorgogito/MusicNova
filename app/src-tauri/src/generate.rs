@@ -360,6 +360,78 @@ pub fn voice_ref_remove(name: String) -> Result<Vec<VoiceRef>, String> {
     voice_refs_list()
 }
 
+/// Duración de la previsualización del cambio de voz.
+const VC_PREVIEW_SECS: f64 = 10.0;
+
+/// El tramo de `secs` segundos con más energía (donde canta la voz), para previsualizar.
+fn loudest_window(buf: &AudioBuffer, secs: f64) -> AudioBuffer {
+    let rate = buf.sample_rate as usize;
+    let want = (secs * rate as f64) as usize;
+    if buf.frames() <= want {
+        return buf.clone();
+    }
+    // Energía por bloques de medio segundo y ventana deslizante sobre los bloques.
+    let block = rate / 2;
+    let energy: Vec<f64> = buf.data.chunks(block * 2).map(|c| c.iter().map(|&x| (x as f64) * (x as f64)).sum()).collect();
+    let span = (want / block).max(1);
+    let (mut best, mut best_sum) = (0usize, -1.0f64);
+    for i in 0..=energy.len().saturating_sub(span) {
+        let sum: f64 = energy[i..(i + span).min(energy.len())].iter().sum();
+        if sum > best_sum {
+            best_sum = sum;
+            best = i;
+        }
+    }
+    let start = (best * block).min(buf.frames() - want);
+    AudioBuffer { sample_rate: buf.sample_rate, data: buf.data[start * 2..(start + want) * 2].to_vec() }
+}
+
+/// WAV de 16 bits y dos canales en memoria, para que lo reproduzca el elemento `<audio>` de la página.
+fn wav16_bytes(buf: &AudioBuffer) -> Vec<u8> {
+    let data_len = (buf.data.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&buf.sample_rate.to_le_bytes());
+    out.extend_from_slice(&(buf.sample_rate * 4).to_le_bytes());
+    out.extend_from_slice(&4u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for &x in &buf.data {
+        out.extend_from_slice(&((x.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+    }
+    out
+}
+
+/// Audio de la previsualización del cambio de voz: «original» (el tramo elegido) o «converted».
+#[tauri::command]
+pub async fn voice_preview_audio(app: AppHandle, track_id: Uuid, which: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (dir, _) = session_snapshot(&state)?;
+        let name = if which == "original" { format!("voice_preview_in_{track_id}.wav") } else { format!("voice_preview_{track_id}.wav") };
+        let buf = audio::decode_file(&dir.join("cache").join(name)).map_err(|_| "no hay previsualización".to_string())?;
+        Ok(tauri::ipc::Response::new(wav16_bytes(&buf)))
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Borra los archivos de la previsualización de una pista.
+#[tauri::command]
+pub fn voice_preview_clear(state: tauri::State<'_, AppState>, track_id: Uuid) -> Result<(), String> {
+    let (dir, _) = session_snapshot(&state)?;
+    for name in [format!("voice_preview_in_{track_id}.wav"), format!("voice_preview_{track_id}.wav")] {
+        let _ = std::fs::remove_file(dir.join("cache").join(name));
+    }
+    Ok(())
+}
+
 /// Lanza el cambio de voz de una pista (voz aislada o cualquier pista cantada) con Seed-VC,
 /// usando como destino el timbre de una grabación de referencia.
 #[tauri::command]
@@ -370,7 +442,9 @@ pub async fn voice_start(
     steps: Option<u32>,
     semitones: Option<i32>,
     auto_f0: Option<bool>,
+    preview: Option<bool>,
 ) -> Result<Value, String> {
+    let preview = preview.unwrap_or(false);
     let app2 = app.clone();
     let (input, reference_wav) = tauri::async_runtime::spawn_blocking(move || {
         let state = app2.state::<AppState>();
@@ -381,8 +455,12 @@ pub async fn voice_start(
         if buf.frames() == 0 {
             return Err("la pista está vacía".to_string());
         }
-        let input = cache.join(format!("voice_input_{track_id}.wav"));
-        audio::write_wav_f32(&input, &audio::resample(&buf, VC_RATE).map_err(err)?).map_err(err)?;
+        let input = cache.join(if preview { format!("voice_preview_in_{track_id}.wav") } else { format!("voice_input_{track_id}.wav") });
+        let mut buf = audio::resample(&buf, VC_RATE).map_err(err)?;
+        if preview {
+            buf = loudest_window(&buf, VC_PREVIEW_SECS);
+        }
+        audio::write_wav_f32(&input, &buf).map_err(err)?;
 
         let refb = prepare_reference(std::path::Path::new(&reference))?;
         let reference_wav = cache.join("voice_reference.wav");
@@ -396,7 +474,7 @@ pub async fn voice_start(
     let params = json!({
         "input": input,
         "reference": reference_wav,
-        "output": dir.join("cache").join(format!("voice_{track_id}.wav")),
+        "output": dir.join("cache").join(if preview { format!("voice_preview_{track_id}.wav") } else { format!("voice_{track_id}.wav") }),
         "steps": steps.unwrap_or(30).clamp(VC_STEPS.0, VC_STEPS.1),
         "semitones": semitones.unwrap_or(0).clamp(-24, 24),
         "auto_f0": auto_f0.unwrap_or(true),
@@ -422,6 +500,9 @@ pub async fn voice_apply(app: AppHandle, track_id: Uuid) -> Result<ProjectView, 
         let view = add_buffer_track(&state, &buf, format!("{GENERATED_DIR}voice-{}.flac", &id[..8]), name, None, 0.0)?;
         let _ = std::fs::remove_file(cache);
         let _ = std::fs::remove_file(dir.join("cache").join(format!("voice_input_{track_id}.wav")));
+        for name in [format!("voice_preview_in_{track_id}.wav"), format!("voice_preview_{track_id}.wav")] {
+            let _ = std::fs::remove_file(dir.join("cache").join(name));
+        }
         Ok(view)
     })
     .await
@@ -431,6 +512,26 @@ pub async fn voice_apply(app: AppHandle, track_id: Uuid) -> Result<ProjectView, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_window_picks_the_loud_part_and_wav_is_valid() {
+        let rate = 1000u32;
+        // 30 s estéreo: silencio salvo de 20 a 25 s.
+        let mut data = vec![0.0f32; 30 * rate as usize * 2];
+        for f in 20 * rate as usize..25 * rate as usize {
+            data[f * 2] = 0.5;
+            data[f * 2 + 1] = 0.5;
+        }
+        let buf = AudioBuffer { sample_rate: rate, data };
+        let w = loudest_window(&buf, 10.0);
+        assert_eq!(w.frames(), 10 * rate as usize);
+        assert!(w.data.iter().filter(|&&x| x > 0.0).count() == 5 * rate as usize * 2, "la ventana debe contener todo el tramo sonoro");
+        let bytes = wav16_bytes(&w);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(bytes.len(), 44 + w.data.len() * 2);
+        // Un audio más corto que la ventana se devuelve entero.
+        assert_eq!(loudest_window(&w, 20.0).frames(), w.frames());
+    }
 
     #[test]
     fn voice_names_are_safe() {

@@ -784,4 +784,10 @@ export const en: Record<string, string> = {
   "Quitar voz": "Remove voice",
   "Nombre de la voz": "Voice name",
   "Guardar voz": "Save voice",
+  "Convierte solo los 10 s con más voz, sin tocar el proyecto, para escucharlos antes": "Converts only the 10 s with the most voice, without touching the project, so you can listen first",
+  "Previsualizar (10 s)": "Preview (10 s)",
+  "Previsualización lista:": "Preview ready:",
+  "Con la nueva voz": "With the new voice",
+  "Descartar": "Discard",
+  "Previsualizando la voz": "Previewing the voice",
 }

@@ -380,4 +380,5 @@ export const backendEn: Record<string, string> = {
   "Seed-VC · Voz cantada": "Seed-VC · Singing voice",
   "Cambia el timbre de una voz (o de una pista vocal) por el de otra a partir de una grabación de referencia de 5–30 segundos, sin entrenar nada. Conserva la melodía y la letra. Necesita el entorno de Seed-VC instalado.": "Changes the timbre of a voice (or a vocal track) to that of another from a 5–30 second reference recording, with no training. Keeps the melody and the lyrics. Needs the Seed-VC environment installed.",
   "ponle un nombre a la voz": "give the voice a name",
+  "no hay previsualización": "there is no preview",
 }

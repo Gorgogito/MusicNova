@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorMessage, events, type GeneratedTrack, type ProjectView } from './api'
 import { tr } from '../i18n'
 
-export type GenerationKind = 'voice' | 'generate' | 'install' | 'vc' | 'install_vc'
+export type GenerationKind = 'voice' | 'generate' | 'install' | 'vc' | 'vc_preview' | 'install_vc'
 
 export interface GenerationJob {
   kind: GenerationKind
@@ -19,12 +19,15 @@ export const GENERATION_LABEL: Record<GenerationKind, string> = {
   generate: tr('Generando acompañamiento'),
   install: tr('Instalando ACE-Step'),
   vc: tr('Cambiando la voz'),
+  vc_preview: tr('Previsualizando la voz'),
   install_vc: tr('Instalando Seed-VC'),
 }
 
 /** Sigue el trabajo de IA generativa en curso (uno a la vez; vive en App). */
 export function useGeneration(onProject: (p: ProjectView) => void, onInstalled: () => void, onError: (m: string) => void) {
   const [job, setJob] = useState<GenerationJob | null>(null)
+  // Pista cuya previsualización del cambio de voz está lista para escuchar.
+  const [previewReady, setPreviewReady] = useState<string | null>(null)
   const jobRef = useRef<GenerationJob | null>(null)
   const cb = useRef({ onProject, onInstalled })
   useEffect(() => {
@@ -41,6 +44,11 @@ export function useGeneration(onProject: (p: ProjectView) => void, onInstalled: 
           setJob({ ...current, progress: ev.data.progress, message: ev.data.message })
           break
         case 'job.done': {
+          if (current.kind === 'vc_preview') {
+            setPreviewReady(current.target)
+            setJob(null)
+            break
+          }
           const apply =
             current.kind === 'voice'
               ? api.denoiseVoiceApply(current.target!).then(cb.current.onProject)
@@ -101,10 +109,18 @@ export function useGeneration(onProject: (p: ProjectView) => void, onInstalled: 
     [run],
   )
   const changeVoice = useCallback(
-    (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean) =>
-      run('vc', trackId, () => api.voiceStart(trackId, reference, steps, semitones, autoF0)),
+    (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean, preview = false) => {
+      setPreviewReady(null)
+      return run(preview ? 'vc_preview' : 'vc', trackId, () => api.voiceStart(trackId, reference, steps, semitones, autoF0, preview))
+    },
     [run],
   )
+  const clearPreview = useCallback(() => {
+    setPreviewReady((id) => {
+      if (id) api.voicePreviewClear(id).catch(() => {})
+      return null
+    })
+  }, [])
   const installSeedVc = useCallback(
     () => run('install_vc', null, () => api.worker<{ job_id: string }>('tasks.run', { task: 'install_seedvc', params: {} })),
     [run],
@@ -114,7 +130,7 @@ export function useGeneration(onProject: (p: ProjectView) => void, onInstalled: 
     if (id) api.worker('jobs.cancel', { job_id: id }).catch((e) => onError(errorMessage(e)))
   }, [onError])
 
-  return { job, cleanVoice, generate, installAceStep, changeVoice, installSeedVc, cancel }
+  return { job, previewReady, clearPreview, cleanVoice, generate, installAceStep, changeVoice, installSeedVc, cancel }
 }
 
 export type GenerationJobs = ReturnType<typeof useGeneration>

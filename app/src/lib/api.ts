@@ -636,8 +636,11 @@ export const api = {
   generateStart: (track: GeneratedTrack, caption: string, context: 'audible' | 'original', steps: number, seed: number | null) =>
     invoke<{ job_id: string }>('generate_start', { track, caption, context, steps, seed }),
   generateApply: (track: GeneratedTrack) => invoke<ProjectView>('generate_apply', { track }),
-  voiceStart: (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean) =>
-    invoke<{ job_id: string }>('voice_start', { trackId, reference, steps, semitones, autoF0 }),
+  voiceStart: (trackId: string, reference: string, steps: number, semitones: number, autoF0: boolean, preview = false) =>
+    invoke<{ job_id: string }>('voice_start', { trackId, reference, steps, semitones, autoF0, preview }),
+  /** WAV de la previsualización: el tramo original o el convertido. */
+  voicePreviewAudio: (trackId: string, which: 'original' | 'converted') => invoke<ArrayBuffer>('voice_preview_audio', { trackId, which }),
+  voicePreviewClear: (trackId: string) => invoke<void>('voice_preview_clear', { trackId }),
   voiceApply: (trackId: string) => invoke<ProjectView>('voice_apply', { trackId }),
   voiceRefsList: () => invoke<VoiceRef[]>('voice_refs_list'),
   voiceRefAdd: (path: string, name: string) => invoke<VoiceRef[]>('voice_ref_add', { path, name }),

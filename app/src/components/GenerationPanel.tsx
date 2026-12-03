@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { api, errorMessage, type DenoiseSettings, type GeneratedTrack, type ModelInfo, type ProjectView, type TrackView, type VoiceRef } from '../lib/api'
 import { keyName, type Notation } from '../lib/chords'
@@ -516,6 +516,14 @@ function VoiceChangeSection(props: Props & { tasks: TaskInfo[] | null; models: M
               <input type="checkbox" checked={autoF0} onChange={(e) => setAutoF0(e.target.checked)} /> {tr('Ajustar al registro de la referencia')}
             </label>
             <button
+              className="btn"
+              disabled={!workerReady || !track || !reference || !!jobs.job}
+              title={tr('Convierte solo los 10 s con más voz, sin tocar el proyecto, para escucharlos antes')}
+              onClick={() => track && reference && jobs.changeVoice(track.id, reference, steps, semitones, autoF0, true)}
+            >
+              <Icon name="play" size={16} /> {tr('Previsualizar (10 s)')}
+            </button>
+            <button
               className="btn primary"
               disabled={!workerReady || !track || !reference}
               onClick={() => track && reference && jobs.changeVoice(track.id, reference, steps, semitones, autoF0)}
@@ -523,11 +531,73 @@ function VoiceChangeSection(props: Props & { tasks: TaskInfo[] | null; models: M
               <Icon name="mic" size={16} /> {tr('Cambiar voz')}
             </button>
           </div>
+          {track && jobs.previewReady === track.id && <VoicePreview trackId={track.id} onClose={jobs.clearPreview} onError={props.onError} />}
           <span className="small muted">
             {tr('El resultado se añade como pista nueva, sin tocar la original. Funciona mejor con la voz aislada (stem de voz).')}
           </span>
         </>
       )}
     </section>
+  )
+}
+
+/** Reproduce el tramo previsualizado, original y convertido, para compararlos antes de aplicar el cambio. */
+function VoicePreview(props: { trackId: string; onClose: () => void; onError: (m: string) => void }) {
+  const { trackId, onClose, onError } = props
+  const [playing, setPlaying] = useState<'original' | 'converted' | null>(null)
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const urls = useRef<Partial<Record<'original' | 'converted', string>>>({})
+
+  const stop = useCallback(() => {
+    audio.current?.pause()
+    audio.current = null
+    setPlaying(null)
+  }, [])
+  useEffect(
+    () => () => {
+      audio.current?.pause()
+      Object.values(urls.current).forEach((u) => u && URL.revokeObjectURL(u))
+    },
+    [],
+  )
+
+  const play = async (which: 'original' | 'converted') => {
+    if (playing === which) return stop()
+    stop()
+    try {
+      if (!urls.current[which]) {
+        const bytes = await api.voicePreviewAudio(trackId, which)
+        urls.current[which] = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }))
+      }
+      const el = new Audio(urls.current[which])
+      el.onended = () => setPlaying((p) => (p === which ? null : p))
+      audio.current = el
+      setPlaying(which)
+      await el.play()
+    } catch (e) {
+      setPlaying(null)
+      onError(errorMessage(e))
+    }
+  }
+
+  return (
+    <div className="panel-row">
+      <span className="small">{tr('Previsualización lista:')}</span>
+      <button className="btn small" onClick={() => play('original')}>
+        <Icon name={playing === 'original' ? 'stop' : 'play'} size={14} /> {tr('Original')}
+      </button>
+      <button className="btn small primary" onClick={() => play('converted')}>
+        <Icon name={playing === 'converted' ? 'stop' : 'play'} size={14} /> {tr('Con la nueva voz')}
+      </button>
+      <button
+        className="btn ghost small"
+        onClick={() => {
+          stop()
+          onClose()
+        }}
+      >
+        {tr('Descartar')}
+      </button>
+    </div>
   )
 }

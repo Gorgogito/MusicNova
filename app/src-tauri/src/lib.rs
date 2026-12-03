@@ -1754,6 +1754,8 @@ pub fn run() {
             generate::generate_apply,
             generate::voice_start,
             generate::voice_apply,
+            generate::voice_preview_audio,
+            generate::voice_preview_clear,
             generate::voice_refs_list,
             generate::voice_ref_add,
             generate::voice_ref_remove,
