@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  interfaz:
+    name: Interfaz (tipos, lint e idiomas)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx oxlint
+      - run: node scripts/i18n-check.mjs
+
+  worker:
+    name: Proceso de IA (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Solo las dependencias ligeras: las pruebas que necesitan modelos o PyTorch se omiten solas.
+      - run: pip install -e ".[dev]" numpy scipy soundfile
+      - run: python -m pytest -q
+
+  rust:
+    name: Rust (pruebas del espacio de trabajo)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # `tauri-build` exige que existan el frontend compilado y la carpeta de recursos.
+      - name: Frontend y recursos vacíos
+        working-directory: app
+        shell: bash
+        run: |
+          npm ci
+          npx vite build
+          mkdir -p src-tauri/resources/python
+      - run: cargo test --workspace

@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "i18n:check": "node scripts/i18n-check.mjs",
+    "ui:smoke": "node scripts/ui-smoke.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

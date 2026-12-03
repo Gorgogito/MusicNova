@@ -1,0 +1,203 @@
+// Prueba de humo repetible de la interfaz, sobre la aplicación real y sin modelos de IA:
+// importa un tono sintético, reproduce y pausa, recorre las pestañas del Estudio, silencia,
+// divide y deshace, y exporta la mezcla con el diálogo nativo de guardar.
+//
+//   node scripts/ui-smoke.mjs [ruta\a\musicnova.exe]
+//
+// Sin argumento usa la compilación de depuración (target/debug) y, si no existe, la instalada.
+// Necesita sesión de escritorio de Windows (WebView2 y diálogos nativos). El proyecto de prueba
+// «mn-smoke-…» se borra al terminar. Código de salida 0 si todo pasa, 1 si algo falla.
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const driver = join(here, 'ui-driver.mjs')
+const dialog = join(here, 'file-dialog.ps1')
+const PORT = process.env.MN_CDP_PORT || '9222'
+const work = mkdtempSync(join(tmpdir(), 'mn-smoke-'))
+const name = `mn-smoke-${Date.now()}`
+const wav = join(work, `${name}.wav`)
+const out = join(work, 'mezcla.wav')
+
+const candidates = [
+  process.argv[2],
+  join(here, '..', '..', 'target', 'debug', 'musicnova.exe'),
+  join(process.env.LOCALAPPDATA ?? '', 'Programs', 'MusicNova', 'musicnova.exe'),
+].filter(Boolean)
+const exe = candidates.find((p) => existsSync(p))
+if (!exe) throw new Error('no se encontró musicnova.exe; pásalo como argumento')
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const drive = (...args) => execFileSync('node', [driver, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, MN_CDP_PORT: PORT } }).trim()
+const evalJs = (js) => JSON.parse(drive('eval', js) || 'null')
+const text = () => evalJs('document.body.innerText')
+
+const results = []
+async function step(label, fn) {
+  try {
+    await fn()
+    results.push([true, label])
+    console.log(`  ok   ${label}`)
+  } catch (e) {
+    results.push([false, `${label}: ${e.message.split('\n')[0]}`])
+    console.log(`  FALLA ${label}: ${e.message.split('\n')[0]}`)
+  }
+}
+const expect = (cond, msg) => {
+  if (!cond) throw new Error(msg)
+}
+async function until(cond, seconds, msg) {
+  const end = Date.now() + seconds * 1000
+  while (Date.now() < end) {
+    if (await cond()) return
+    await sleep(500)
+  }
+  throw new Error(msg)
+}
+const clock = () => {
+  const m = /(\d+):(\d+\.\d+) \/ /.exec(text())
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+}
+
+// 6 s de acordes sintéticos (La, Do♯, Mi) en mono de 16 bits.
+function writeTone(path) {
+  const sr = 44100
+  const n = sr * 6
+  const b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF')
+  b.writeUInt32LE(36 + n * 2, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(sr, 24)
+  b.writeUInt32LE(sr * 2, 28)
+  b.writeUInt16LE(2, 32)
+  b.writeUInt16LE(16, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) {
+    const t = i / sr
+    const f = [220, 277.2, 329.6][Math.floor(t * 2) % 3]
+    b.writeInt16LE(Math.round(8000 * Math.sin(2 * Math.PI * f * t)), 44 + i * 2)
+  }
+  writeFileSync(path, b)
+}
+
+function pickFile(clickTarget, file) {
+  // El clic abre un diálogo nativo que bloquea hasta cerrarse: se lanza sin esperar.
+  spawn('node', [driver, 'click', clickTarget], { stdio: 'ignore', env: { ...process.env, MN_CDP_PORT: PORT } })
+  return sleep(2000).then(() =>
+    execFileSync('powershell', ['-NoProfile', '-File', dialog, '-Path', file, '-TimeoutSec', '15'], { encoding: 'utf8', timeout: 60000 }),
+  )
+}
+
+console.log(`Prueba de humo con ${exe}`)
+const app = spawn(exe, [], {
+  stdio: 'ignore',
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    WEBVIEW2_USER_DATA_FOLDER: join(work, 'wv2'),
+    MUSICNOVA_UPDATE_URL: 'http://127.0.0.1:1/x', // sin avisos de actualización
+  },
+})
+
+try {
+  writeTone(wav)
+  await step('arranca y muestra Proyectos', async () => {
+    await until(() => {
+      try {
+        return text().includes('Importar audio o vídeo')
+      } catch {
+        return false
+      }
+    }, 60, 'la interfaz no apareció')
+    // Registra errores no capturados de la página para revisarlos al final.
+    drive('eval', "window.__errs=[];addEventListener('error',e=>__errs.push(e.message));addEventListener('unhandledrejection',e=>__errs.push(String(e.reason)));1")
+  })
+
+  await step('recorre Modelos IA y Sistema', async () => {
+    drive('click', 'texto=Modelos IA')
+    await until(() => text().includes('HTDemucs'), 10, 'Modelos IA no lista HTDemucs')
+    drive('click', 'texto=Sistema')
+    await until(() => /Actualizaciones|actualizaciones/.test(text()), 10, 'Sistema no muestra las actualizaciones')
+    drive('click', 'texto=Proyectos')
+  })
+
+  await step('importa un audio con el diálogo nativo', async () => {
+    await pickFile('texto=Importar audio o vídeo', wav)
+    await until(() => text().includes('1 pista') && text().includes('0:06.00'), 30, 'el proyecto no se creó')
+    expect(text().includes(name), 'el proyecto no lleva el nombre del archivo')
+  })
+
+  await step('reproduce y pausa con Espacio', async () => {
+    drive('key', 'Space')
+    await sleep(2000)
+    const a = clock()
+    expect(a > 0.8, `el tiempo no avanza (${a})`)
+    drive('key', 'Space')
+    await sleep(500)
+    const b = clock()
+    await sleep(800)
+    expect(clock() === b, 'no se detuvo al pausar')
+    expect(b >= a, 'el tiempo retrocedió')
+  })
+
+  await step('abre cada pestaña del Estudio sin errores', async () => {
+    for (const tab of ['Análisis', 'Transcripción', 'IA generativa', 'Letra', 'Mezcla', 'Máster', 'Práctica', 'Exportar', 'Separar stems']) {
+      drive('click', `texto=${tab}`)
+      await sleep(400)
+      const body = text()
+      expect(body.length > 200, `la pestaña ${tab} quedó vacía`)
+      expect(!/Error:|falló|no se pudo/i.test(body.split('Mezcla original')[0]), `la pestaña ${tab} muestra un error`)
+    }
+  })
+
+  await step('silencia, divide en el cabezal y deshace', async () => {
+    drive('click', 'titulo=Silenciar (M)', '0')
+    drive('click', 'titulo=Silenciar (M)', '0')
+    const clips = () => evalJs("document.querySelectorAll('.clip').length")
+    const before = clips()
+    expect(before >= 1, 'no hay clips en la línea de tiempo')
+    drive('clickxy', '900', '385')
+    drive('key', 's')
+    await sleep(500)
+    const split = clips()
+    expect(split === before + 1, `dividir no dejó ${before + 1} clips (hay ${split})`)
+    drive('key', 'z', 'ctrl')
+    await sleep(500)
+    expect(clips() === before, 'Ctrl+Z no deshizo la división')
+  })
+
+  await step('exporta la mezcla a WAV', async () => {
+    drive('click', 'texto=Exportar')
+    await sleep(500)
+    await pickFile('texto=Exportar mezcla', out)
+    await until(() => existsSync(out), 30, 'no se creó el archivo exportado')
+    await sleep(1000)
+    const size = readFileSync(out).length
+    // 6 s a 48 kHz, estéreo de 24 bits ≈ 1,7 MB.
+    expect(size > 1_000_000 && size < 3_000_000, `tamaño inesperado: ${size} bytes`)
+  })
+
+  await step('la página no registró errores', async () => {
+    const errs = evalJs('JSON.stringify(window.__errs || [])')
+    expect(JSON.parse(errs).length === 0, `errores: ${errs}`)
+  })
+} finally {
+  try {
+    execFileSync('taskkill', ['/F', '/IM', 'musicnova.exe'], { stdio: 'ignore' })
+  } catch {}
+  app.kill()
+  await sleep(1500)
+  rmSync(join(homedir(), 'Music', 'MusicNova', name), { recursive: true, force: true })
+  rmSync(work, { recursive: true, force: true })
+}
+
+const failed = results.filter(([ok]) => !ok)
+console.log(`\n${results.length - failed.length}/${results.length} pasos correctos`)
+process.exit(failed.length ? 1 : 0)
