@@ -10,7 +10,7 @@ Ninguno se redistribuye con MusicNova: solo se usan para medir.
 - GuitarSet (CC BY 4.0): anotaciones y 60 acompañamientos grabados con
   micrófono (uno de cada tres), por rangos.
 
-uso: python fetch.py [vocadito] [mdb] [irmas] [guitarset]
+uso: python fetch.py [vocadito] [mdb] [irmas] [guitarset] [bass] [smd]
 """
 import collections
 import io
@@ -125,7 +125,35 @@ def guitarset():
             print("ok", name, flush=True)
 
 
+def bass():
+    """IDMT-SMT-Bass-Single-Track (CC BY-NC-ND 4.0: solo para evaluar, no se redistribuye)."""
+    dest = os.path.join(DATA, "bass")
+    if os.path.isdir(os.path.join(dest, "x", "annotation")):
+        return
+    os.makedirs(dest, exist_ok=True)
+    data = urllib.request.urlopen("https://zenodo.org/api/records/7544099/files/IDMT-SMT-BASS-SINGLE-TRACKS.zip/content").read()
+    zipfile.ZipFile(io.BytesIO(data)).extractall(os.path.join(dest, "x"))
+
+
+def smd():
+    """Saarland Music Data (piano): la mitad de las piezas, en WAV mono de 22 kHz, con su CSV de notas."""
+    dest = os.path.join(DATA, "smd")
+    os.makedirs(dest, exist_ok=True)
+    url = "https://zenodo.org/api/records/13753319/files/SMD-piano_v2.zip/content"
+    z = zipfile.ZipFile(io.BufferedReader(remotezip.RangeFile(url), buffer_size=1 << 14))
+    names = sorted(i.filename for i in z.infolist() if i.filename.startswith("wav_22050_mono/"))
+    for n in names[::2]:
+        base = os.path.basename(n)
+        for src, dst in ((n, base), ("csv/" + base.replace(".wav", ".csv"), base.replace(".wav", ".csv"))):
+            out = os.path.join(dest, dst)
+            if not os.path.exists(out):
+                with open(out + ".part", "wb") as f:
+                    f.write(z.read(src))
+                os.replace(out + ".part", out)
+        print("ok", base, flush=True)
+
+
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["vocadito", "mdb", "irmas", "guitarset"]
+    which = sys.argv[1:] or ["vocadito", "mdb", "irmas", "guitarset", "bass", "smd"]
     for w in which:
-        {"vocadito": vocadito, "mdb": mdb, "irmas": irmas, "guitarset": guitarset}[w]()
+        {"vocadito": vocadito, "mdb": mdb, "irmas": irmas, "guitarset": guitarset, "bass": bass, "smd": smd}[w]()

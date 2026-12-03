@@ -86,8 +86,26 @@ fn poly_cleanup(kind: Option<TrackKind>) -> Vec<(&'static str, Value)> {
             ("harmonic_ratio", json!(0.5)),
             ("min_note_ms", json!(90)),
         ],
-        Some(TrackKind::Bass) => vec![("clean", json!(true)), ("min_hz", json!(38.0)), ("max_hz", json!(420.0)), ("max_voices", json!(2)), ("quiet", json!(0.35))],
-        Some(TrackKind::Piano) => vec![("clean", json!(true)), ("max_voices", json!(10)), ("quiet", json!(0.3))],
+        // Bajo: una voz a la vez, y los armónicos caen aunque suenen igual de fuertes (el bajo
+        // casi no toca octavas a la vez). Ajustado con IDMT-SMT-Bass (docs/TRANSCRIPCION.md); el
+        // umbral de inicio sube 0,2 y el de fotograma 0,05 en `notes_start`.
+        Some(TrackKind::Bass) => vec![
+            ("clean", json!(true)),
+            ("min_hz", json!(38.0)),
+            ("max_hz", json!(420.0)),
+            ("max_voices", json!(1)),
+            ("quiet", json!(0.6)),
+            ("harmonic_ratio", json!(1.0)),
+        ],
+        // Piano: notas más cortas y armónicos solo si son claramente más flojos (SMD); el umbral
+        // de inicio sube 0,1 en `notes_start`.
+        Some(TrackKind::Piano) => vec![
+            ("clean", json!(true)),
+            ("max_voices", json!(10)),
+            ("quiet", json!(0.3)),
+            ("harmonic_ratio", json!(0.5)),
+            ("min_note_ms", json!(70)),
+        ],
         Some(TrackKind::Other) => vec![("clean", json!(true)), ("max_voices", json!(8)), ("quiet", json!(0.3))],
         _ => vec![],
     }
@@ -140,8 +158,13 @@ pub async fn notes_start(
         for (k, v) in poly_cleanup(kind) {
             params[k] = v;
         }
-        if kind == Some(TrackKind::Guitar) {
-            params["onset_threshold"] = json!(onset + 0.1);
+        match kind {
+            Some(TrackKind::Guitar | TrackKind::Piano) => params["onset_threshold"] = json!(onset + 0.1),
+            Some(TrackKind::Bass) => {
+                params["onset_threshold"] = json!(onset + 0.2);
+                params["frame_threshold"] = json!(frame + 0.05);
+            }
+            _ => {}
         }
     }
     state.worker.clone().call("tasks.run", json!({ "task": "transcribe_notes", "params": params })).await

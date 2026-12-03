@@ -133,6 +133,50 @@ real de uso: el stem trae restos de batería y de voz. Mitad de prueba:
 - Transcribir la mezcla entera da F1 34,2 %; el stem «otros» de HTDemucs de 4 stems, 56,7 %
   (peor que el de guitarra de 6 stems), y sumarle el «otros» del de 6 stems no cambia nada.
 
+## Bajo y piano
+
+`eval/notes_inst.py bajo|piano` mide el instrumento solo y como stem (mezclado con batería, voz
+y guitarra reales y separado con HTDemucs de 6 stems). Los parámetros se ajustaron con los
+archivos pares; las tablas son de los impares.
+
+**Bajo** (IDMT-SMT-Bass-Single-Track, 17 líneas de bajo eléctrico; la licencia CC BY-NC-ND solo
+permite evaluar con él, por eso `fetch.py` lo descarga y no se redistribuye):
+
+| Entrada | Salida | Notas | Precisión | Recall | F1 |
+|---|---|---|---|---|---|
+| Bajo solo | Sin limpiar | 1221 | 30,8 % | 83,9 % | 45,1 % |
+| Bajo solo | Limpieza anterior (dos voces, armónicos al 85 %) | 825 | 45,6 % | 83,9 % | 59,1 % |
+| Bajo solo | **Limpieza actual** | 626 | **57,8 %** | 80,8 % | **67,4 %** |
+| Stem de bajo | Sin limpiar | 886 | 43,5 % | 85,9 % | 57,7 % |
+| Stem de bajo | Limpieza anterior | 724 | 53,2 % | 85,9 % | 65,7 % |
+| Stem de bajo | **Limpieza actual** | 596 | **62,2 %** | 82,8 % | **71,1 %** |
+
+- Basic Pitch sobredetecta mucho en el bajo: sin limpiar, casi el 70 % de las notas eran falsas.
+  Lo que más ayudó fue una sola voz (el bajo casi nunca toca dos notas a la vez) con el umbral de
+  inicio 0,2 más alto, y después quitar las notas por debajo del 60 % de la mediana, el umbral de
+  fotograma +0,05 y descartar los armónicos aunque suenen igual de fuertes (cada una, en torno a +0,3
+  de F1 en el ajuste). Subir más los umbrales cambia recall por precisión sin ganar F1.
+- El modo monofónico (sin CREPE) quedó por debajo (F1 50,6 % en el ajuste): pierde demasiadas notas.
+
+**Piano** (Saarland Music Data: piezas clásicas con MIDI sincronizado, 30 s de cada una):
+
+| Entrada | Salida | Notas | Precisión | Recall | F1 |
+|---|---|---|---|---|---|
+| Piano solo | Sin limpiar | 2680 | 73,0 % | 69,4 % | 71,1 % |
+| Piano solo | Limpieza anterior | 2469 | 75,6 % | 66,2 % | 70,6 % |
+| Piano solo | **Limpieza actual** | 2865 | 77,5 % | **78,8 %** | **78,1 %** |
+| Stem de piano | Sin limpiar | 1034 | 48,5 % | 17,8 % | 26,1 % |
+| Stem de piano | Limpieza anterior | 991 | 49,2 % | 17,3 % | 25,6 % |
+| Stem de piano | **Limpieza actual** | 1346 | 48,8 % | 23,3 % | **31,5 %** |
+
+- Como en la guitarra, la limpieza anterior quitaba octavas reales y notas rápidas. Las notas
+  mínimas de 70 ms (en vez de 127) y el umbral de inicio +0,1 subieron el F1 del piano solo
+  del 70,6 % al 78,1 %.
+- **El stem de piano de HTDemucs recupera solo el 23 % de las notas** (F1 31,5 %): con el piano
+  mezclado con otros instrumentos, buena parte de sus notas se queda en otros stems. Los
+  parámetros no lo arreglan; es el límite de la separación, y no se resuelve sin cambiar de
+  separador o sumar stems.
+
 ## Batería a MIDI
 
 MDB Drums: batería de 23 canciones reales de MedleyDB con cada golpe anotado.
@@ -204,9 +248,12 @@ el resultado (α 0,947–1,061), así que se deja que la estime él.
 ```
 cd ai-worker
 set MN_EVAL_DATA=D:\datos-eval          (opcional; por defecto ai-worker/eval-data)
-.venv\Scripts\python eval\fetch.py      (vocadito, mdb, irmas, guitarset)
+.venv\Scripts\python eval\fetch.py      (vocadito, mdb, irmas, guitarset, bass, smd)
 .venv\Scripts\python eval\pitch_vocadito.py
 .venv\Scripts\python eval\notes_guitarset.py prueba
+.venv\Scripts\python eval\guitar_in_mix.py prueba
+.venv\Scripts\python eval\notes_inst.py bajo prueba
+.venv\Scripts\python eval\notes_inst.py piano prueba
 .venv\Scripts\python eval\notes_vocadito.py contour crepe
 .venv\Scripts\python eval\separate_mdb.py && .venv\Scripts\python eval\drums_mdb.py sep prueba
 .venv\Scripts\python eval\drums_mdb.py drum_only prueba
