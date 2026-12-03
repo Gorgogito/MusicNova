@@ -208,6 +208,7 @@ def test_seventh_chords_detected():
     assert [(c["root"], c["quality"]) for c in got] == expected, [c["label"] for c in got]
 
 
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None, reason="PyTorch no instalado")
 def test_btc_decoding_follows_beats():
     """Probabilidades por trama → un acorde por pulso, con «X» sumada a «N»."""
     from musicnova_ai.analysis import harmony
