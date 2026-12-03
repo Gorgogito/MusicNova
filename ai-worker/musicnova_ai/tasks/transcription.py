@@ -81,6 +81,8 @@ def clean_polyphonic(
     max_voices: int | None = None,
     harmonics: bool = True,
     quiet: float = 0.0,
+    harmonic_ratio: float = 0.85,
+    harmonic_offsets: tuple[int, ...] = HARMONIC_OFFSETS,
 ) -> list[dict[str, Any]]:
     """Limpia la salida polifónica de Basic Pitch en instrumentos reales.
 
@@ -106,10 +108,10 @@ def clean_polyphonic(
             while k < len(out) and out[k]["start"] <= n["start"] + 0.06:
                 m = out[k]
                 k += 1
-                if m is n or n["pitch"] - m["pitch"] not in HARMONIC_OFFSETS:
+                if m is n or n["pitch"] - m["pitch"] not in harmonic_offsets:
                     continue
                 # El armónico es más flojo que su fundamental y no dura más que ella.
-                if n["velocity"] < 0.85 * m["velocity"] and n["end"] <= m["end"] + 0.1:
+                if n["velocity"] < harmonic_ratio * m["velocity"] and n["end"] <= m["end"] + 0.1:
                     drop.add(i)
                     break
         out = [n for i, n in enumerate(out) if i not in drop]
@@ -300,6 +302,8 @@ class NotesTask(Task):
                 max_voices=int(params["max_voices"]) if params.get("max_voices") else None,
                 harmonics=bool(params.get("harmonics", True)),
                 quiet=float(params.get("quiet", 0.0)),
+                harmonic_ratio=float(params.get("harmonic_ratio", 0.85)),
+                harmonic_offsets=tuple(params.get("harmonic_offsets", HARMONIC_OFFSETS)),
             )
         if bend_source != "none":
             f0 = None

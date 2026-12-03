@@ -81,6 +81,35 @@ En el MIDI, las curvas van como pitch bend con rango de ±2 semitonos (fijado co
 RPN 0, el estándar). Las notas con curva que se solapan se reparten entre
 canales libres, porque el pitch bend afecta a todo un canal.
 
+## Guitarra polifónica
+
+GuitarSet: 60 acompañamientos de guitarra real con las notas anotadas por cuerda
+(`eval/notes_guitarset.py`). Acierto = inicio a ±50 ms y altura a ±50 cents. Los
+parámetros se ajustaron con la primera mitad de los archivos (30); la tabla es de
+la otra mitad.
+
+| Salida | Notas | Precisión | Recall | F1 |
+|---|---|---|---|---|
+| Basic Pitch sin limpiar | 6905 | 66,0 % | 74,5 % | 70,0 % |
+| Limpieza de la 0.2.0 (armónicos al 85 %, notas de 127 ms) | 6222 | 70,4 % | 71,6 % | 71,0 % |
+| **Limpieza actual** | 6798 | 70,4 % | **78,2 %** | **74,1 %** |
+
+Lo que salió del ajuste (primera mitad):
+
+- Quitar armónicos con el criterio de la 0.2.0 (la nota +12/+19/+24 que es más floja
+  que el 85 % de su fundamental) costaba 1,4 puntos de F1: en una guitarra real las
+  octavas tocadas existen. Con el 50 % queda neutro (72,3 frente a 72,2) y solo cae
+  el armónico claramente más flojo.
+- La nota mínima de 127 ms (la de Basic Pitch) borraba notas rápidas reales: con 90 ms
+  el recall pasa del 69,5 % al 75,8 %. Por debajo de 70 ms la precisión se hunde.
+- Subir 0,1 el umbral de inicio devuelve la precisión sin perder recall (F1 74,4 con
+  90 ms; sin él, 74,7 pero con un 11 % más de notas).
+- El filtro de notas flojas y el máximo de seis voces no cambian nada en guitarra
+  limpia; se conservan para los stems de canciones, que son más sucios.
+
+Límite: GuitarSet es guitarra sola y limpia. En un stem de una canción hay más ruido
+y la medida absoluta será peor; solo se comprobó que la densidad no se dispara.
+
 ## Batería a MIDI
 
 MDB Drums: batería de 23 canciones reales de MedleyDB con cada golpe anotado.
@@ -152,8 +181,9 @@ el resultado (α 0,947–1,061), así que se deja que la estime él.
 ```
 cd ai-worker
 set MN_EVAL_DATA=D:\datos-eval          (opcional; por defecto ai-worker/eval-data)
-.venv\Scripts\python eval\fetch.py      (vocadito, mdb, irmas)
+.venv\Scripts\python eval\fetch.py      (vocadito, mdb, irmas, guitarset)
 .venv\Scripts\python eval\pitch_vocadito.py
+.venv\Scripts\python eval\notes_guitarset.py prueba
 .venv\Scripts\python eval\notes_vocadito.py contour crepe
 .venv\Scripts\python eval\separate_mdb.py && .venv\Scripts\python eval\drums_mdb.py sep prueba
 .venv\Scripts\python eval\drums_mdb.py drum_only prueba

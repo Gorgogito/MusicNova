@@ -81,6 +81,10 @@ fn poly_cleanup(kind: Option<TrackKind>) -> Vec<(&'static str, Value)> {
             ("max_hz", json!(1400.0)),
             ("max_voices", json!(6)),
             ("quiet", json!(0.35)),
+            // Ajustados con GuitarSet (docs/TRANSCRIPCION.md): notas más cortas y armónicos solo si
+            // son mucho más flojos que su fundamental (el umbral de inicio sube 0,1 en `notes_start`).
+            ("harmonic_ratio", json!(0.5)),
+            ("min_note_ms", json!(90)),
         ],
         Some(TrackKind::Bass) => vec![("clean", json!(true)), ("min_hz", json!(38.0)), ("max_hz", json!(420.0)), ("max_voices", json!(2)), ("quiet", json!(0.35))],
         Some(TrackKind::Piano) => vec![("clean", json!(true)), ("max_voices", json!(10)), ("quiet", json!(0.3))],
@@ -135,6 +139,9 @@ pub async fn notes_start(
     if !mono {
         for (k, v) in poly_cleanup(kind) {
             params[k] = v;
+        }
+        if kind == Some(TrackKind::Guitar) {
+            params["onset_threshold"] = json!(onset + 0.1);
         }
     }
     state.worker.clone().call("tasks.run", json!({ "task": "transcribe_notes", "params": params })).await

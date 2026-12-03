@@ -54,3 +54,11 @@ def test_input_is_not_modified():
     notes = [note(0, 1, 40, 100), note(0, 1, 52, 10)]
     clean_polyphonic(notes)
     assert len(notes) == 2 and notes[1]["pitch"] == 52
+
+
+def test_harmonic_ratio_and_offsets_are_adjustable():
+    notes = [note(0, 1, 40, 100), note(0, 0.9, 52, 70)]
+    # Con 0,85 el +12 a 70/100 cae; con 0,5 se conserva; sin ese intervalo tampoco cae.
+    assert pitches(clean_polyphonic(notes)) == [40]
+    assert pitches(clean_polyphonic(notes, harmonic_ratio=0.5)) == [40, 52]
+    assert pitches(clean_polyphonic(notes, harmonic_offsets=(19, 24))) == [40, 52]
