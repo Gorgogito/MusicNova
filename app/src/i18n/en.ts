@@ -790,4 +790,10 @@ export const en: Record<string, string> = {
   "Con la nueva voz": "With the new voice",
   "Descartar": "Discard",
   "Previsualizando la voz": "Previewing the voice",
+  "Importando el proyecto…": "Importing the project…",
+  "Proyecto de MusicNova": "MusicNova project",
+  "Proyecto exportado ({size} MB). Quien lo reciba lo abre con «Importar un proyecto compartido» en Proyectos.": "Project exported ({size} MB). Whoever receives it opens it with “Import a shared project” in Projects.",
+  "Un solo archivo con las pistas, el análisis, las notas y la letra, para pasar el proyecto a otra persona o equipo": "A single file with the tracks, analysis, notes and lyrics, to pass the project to another person or computer",
+  "Exportar proyecto (.musicnova)": "Export project (.musicnova)",
+  "Importar un proyecto compartido (.musicnova)": "Import a shared project (.musicnova)",
 }

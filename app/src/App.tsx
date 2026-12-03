@@ -119,6 +119,10 @@ export default function App() {
     (path: string) => load(tr('Importando y analizando el audio…'), () => api.importAudio(path)),
     [load],
   )
+  const importPackage = useCallback(
+    (path: string) => load(tr('Importando el proyecto…'), () => api.projectImport(path)),
+    [load],
+  )
   const importLink = useCallback(
     (url: string) => load(tr('Descargando el audio del enlace…'), () => api.importLink(url)),
     [load],
@@ -435,6 +439,7 @@ export default function App() {
             busy={busy}
             onImport={importAudio}
             onImportLink={importLink}
+            onImportPackage={importPackage}
             onCreate={createProject}
             onOpen={openProject}
             onError={showError}

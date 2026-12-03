@@ -2,6 +2,7 @@
 //! los proyectos y el proceso de IA.
 
 mod plugins;
+mod share;
 mod generate;
 mod i18n;
 mod instruments;
@@ -1754,6 +1755,8 @@ pub fn run() {
             generate::generate_apply,
             generate::voice_start,
             generate::voice_apply,
+            share::project_export,
+            share::project_import,
             generate::voice_preview_audio,
             generate::voice_preview_clear,
             generate::voice_refs_list,

@@ -49,6 +49,17 @@ export function ExportPanel({ project, onError }: { project: ProjectView; onErro
       return tr('Mezcla exportada ({loud}pico real {tp} dBTP, {rate} Hz).', { loud, tp: tp.toFixed(1), rate: r.sample_rate }) + clip
     })
 
+  const exportProject = () =>
+    run(async () => {
+      const path = await save({
+        defaultPath: `${project.project.name}.musicnova`,
+        filters: [{ name: tr('Proyecto de MusicNova'), extensions: ['musicnova'] }],
+      })
+      if (!path) return null
+      const bytes = await api.projectExport(path)
+      return tr('Proyecto exportado ({size} MB). Quien lo reciba lo abre con «Importar un proyecto compartido» en Proyectos.', { size: (bytes / 1e6).toFixed(1) })
+    })
+
   const exportStems = () =>
     run(async () => {
       const dir = await open({ directory: true, title: tr('Carpeta de destino para los stems') })
@@ -75,6 +86,14 @@ export function ExportPanel({ project, onError }: { project: ProjectView; onErro
         </button>
         <button className="btn" onClick={exportStems} disabled={busy}>
           <Icon name="download" size={16} /> {hasStems ? tr('Exportar stems') : tr('Exportar pista')}
+        </button>
+        <button
+          className="btn"
+          onClick={exportProject}
+          disabled={busy}
+          title={tr('Un solo archivo con las pistas, el análisis, las notas y la letra, para pasar el proyecto a otra persona o equipo')}
+        >
+          <Icon name="download" size={16} /> {tr('Exportar proyecto (.musicnova)')}
         </button>
       </div>
       <p className="small muted">

@@ -381,4 +381,12 @@ export const backendEn: Record<string, string> = {
   "Cambia el timbre de una voz (o de una pista vocal) por el de otra a partir de una grabación de referencia de 5–30 segundos, sin entrenar nada. Conserva la melodía y la letra. Necesita el entorno de Seed-VC instalado.": "Changes the timbre of a voice (or a vocal track) to that of another from a 5–30 second reference recording, with no training. Keeps the melody and the lyrics. Needs the Seed-VC environment installed.",
   "ponle un nombre a la voz": "give the voice a name",
   "no hay previsualización": "there is no preview",
+  "no es un paquete de MusicNova": "this is not a MusicNova package",
+  "el paquete es de una versión más nueva de MusicNova": "the package is from a newer version of MusicNova",
+  "el paquete tiene demasiados archivos": "the package has too many files",
+  "Proyecto importado": "Imported project",
+  "el paquete contiene una ruta no válida": "the package contains an invalid path",
+  "el paquete es demasiado grande": "the package is too large",
+  "el paquete está dañado": "the package is damaged",
+  "el paquete no contiene un proyecto válido: {1}": "the package does not contain a valid project: {1}",
 }

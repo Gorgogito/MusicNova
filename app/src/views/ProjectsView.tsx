@@ -13,6 +13,7 @@ interface Props {
   busy: string | null
   onImport: (path: string) => void
   onImportLink: (url: string) => void
+  onImportPackage: (path: string) => void
   onCreate: (name: string) => void
   onOpen: (dir: string) => void
   onError: (msg: string) => void
@@ -21,7 +22,7 @@ interface Props {
   onOpenModels: () => void
 }
 
-export function ProjectsView({ info, busy, onImport, onImportLink, onCreate, onOpen, onError, batch, workerReady, onOpenModels }: Props) {
+export function ProjectsView({ info, busy, onImport, onImportLink, onImportPackage, onCreate, onOpen, onError, batch, workerReady, onOpenModels }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [name, setName] = useState('')
   const [link, setLink] = useState('')
@@ -48,6 +49,11 @@ export function ProjectsView({ info, busy, onImport, onImportLink, onCreate, onO
       filters: [{ name: tr('Audio'), extensions: info?.supported_extensions ?? ['wav', 'mp3', 'flac'] }],
     })
     if (typeof path === 'string') onImport(path)
+  }
+
+  const pickPackage = async () => {
+    const path = await open({ multiple: false, directory: false, filters: [{ name: tr('Proyecto de MusicNova'), extensions: ['musicnova'] }] })
+    if (typeof path === 'string') onImportPackage(path)
   }
 
   const setlist = library.setlists.find((l) => l.id === setlistId) ?? null
@@ -162,6 +168,11 @@ export function ProjectsView({ info, busy, onImport, onImportLink, onCreate, onO
           <Icon name="download" size={16} /> {tr('Descargar')}
         </button>
       </form>
+      <div className="new-project">
+        <button className="btn" onClick={pickPackage} disabled={blocked}>
+          <Icon name="download" size={16} /> {tr('Importar un proyecto compartido (.musicnova)')}
+        </button>
+      </div>
       <p className="small muted">
         {info && !info.ytdlp_available
           ? tr('Para importar desde un enlace instala yt-dlp desde «Modelos IA» → Herramientas.')
