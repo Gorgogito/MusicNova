@@ -21,6 +21,7 @@ const work = mkdtempSync(join(tmpdir(), 'mn-smoke-'))
 const name = `mn-smoke-${Date.now()}`
 const wav = join(work, `${name}.wav`)
 const out = join(work, 'mezcla.wav')
+const pkg = join(work, 'paquete.musicnova')
 
 const candidates = [
   process.argv[2],
@@ -184,6 +185,16 @@ try {
     expect(size > 1_000_000 && size < 3_000_000, `tamaño inesperado: ${size} bytes`)
   })
 
+  await step('exporta el proyecto y lo importa como copia', async () => {
+    await pickFile('texto=Exportar proyecto (.musicnova)', pkg)
+    await until(() => existsSync(pkg), 30, 'no se creó el paquete')
+    await sleep(1000)
+    drive('click', 'texto=Proyectos')
+    await sleep(500)
+    await pickFile('texto=Importar un proyecto compartido (.musicnova)', pkg)
+    await until(() => text().includes(name) && text().includes('1 pista') && existsSync(join(homedir(), 'Music', 'MusicNova', `${name} (2)`, 'project.json')), 30, 'la copia importada no se creó')
+  })
+
   await step('la página no registró errores', async () => {
     const errs = evalJs('JSON.stringify(window.__errs || [])')
     expect(JSON.parse(errs).length === 0, `errores: ${errs}`)
@@ -195,6 +206,7 @@ try {
   app.kill()
   await sleep(1500)
   rmSync(join(homedir(), 'Music', 'MusicNova', name), { recursive: true, force: true })
+  rmSync(join(homedir(), 'Music', 'MusicNova', `${name} (2)`), { recursive: true, force: true })
   rmSync(work, { recursive: true, force: true })
 }
 

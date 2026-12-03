@@ -25,8 +25,8 @@ node scripts/ui-driver.mjs key z ctrl               (deshacer)
 `npm run ui:smoke` (en `app/`) repite sin intervención un recorrido corto sobre la aplicación real,
 sin modelos de IA: arranca la app con el puerto de depuración, importa un tono sintético con el
 diálogo nativo, reproduce y pausa con Espacio, abre cada pestaña del Estudio, silencia, divide y
-deshace, exporta la mezcla a WAV con el diálogo de guardar y comprueba que la página no lanzó
-errores. Borra su proyecto de prueba y devuelve 0 si todo pasa. Usa `target/debug/musicnova.exe`
+deshace, exporta la mezcla a WAV con el diálogo de guardar, pasa el proyecto por un paquete `.musicnova` y comprueba que la página no lanzó
+errores. Borra su proyecto de prueba y devuelve 0 si todo pasa. Usa `target/debug/musicnova.exe` (compílalo con `npx tauri build --debug --no-bundle`: un `cargo build` suelto no incrusta la interfaz)
 o la instalada; otra ruta se pasa como argumento. Necesita sesión de escritorio de Windows, por
 eso no corre en la integración continua (ver `.github/workflows/ci.yml`).
 

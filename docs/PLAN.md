@@ -21,7 +21,7 @@
 | Edición | Mezcla básica | Multipista, grabación, efectos, automatización, plugins CLAP/VST3 |
 | Transcripción | Limitada | Audio a MIDI, piano roll, afinación vocal, detección de instrumentos, partitura y tablatura (guitarra, bajo, ukelele) con exportación MusicXML/SVG |
 | Biblioteca | Setlists y cola de procesamiento en la nube | Búsqueda, etiquetas, setlists ordenables (`library.json` junto a los proyectos) y cola por lotes local (separar + analizar, también archivos nuevos) |
-| Exportación | Stems y mezcla | WAV/FLAC/MP3/OGG, MIDI, LRC, formato de proyecto abierto |
+| Exportación | Stems y mezcla | WAV/FLAC/MP3/OGG, MIDI, LRC, formato de proyecto abierto, paquete `.musicnova` (un ZIP con pistas, análisis, notas y letra) para compartir proyectos |
 
 ## Modelos por función (verificar la licencia de cada checkpoint)
 
