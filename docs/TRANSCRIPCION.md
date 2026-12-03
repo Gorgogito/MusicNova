@@ -110,6 +110,29 @@ Lo que salió del ajuste (primera mitad):
 Límite: GuitarSet es guitarra sola y limpia. En un stem de una canción hay más ruido
 y la medida absoluta será peor; solo se comprobó que la densidad no se dispara.
 
+### Guitarra dentro de una mezcla
+
+`eval/guitar_in_mix.py` mezcla cada acompañamiento de GuitarSet con una batería real (MDB
+Drums) y una voz real (Vocadito) (guitarra a −6 dB, batería a −3 dB, voz a −4 dB), la separa
+con HTDemucs de 6 stems como hace la aplicación y transcribe el stem de guitarra. Es el caso
+real de uso: el stem trae restos de batería y de voz. Mitad de prueba:
+
+| Entrada | Salida | Notas | Precisión | Recall | F1 |
+|---|---|---|---|---|---|
+| Guitarra sola | Limpieza actual | 6798 | 70,4 % | 78,2 % | 74,1 % |
+| Stem separado | Sin limpiar | 6384 | 55,6 % | 58,0 % | 56,8 % |
+| Stem separado | Limpieza de la 0.2.0 | 5804 | 59,3 % | 56,3 % | 57,8 % |
+| **Stem separado** | **Limpieza actual** | 6256 | **59,3 %** | **60,6 %** | **60,0 %** |
+
+- Separar cuesta unos 14 puntos de F1 (74,1 → 60,0): el límite es la separación, no los
+  umbrales. La limpieza actual sigue siendo la mejor también aquí (+3,2 sobre sin limpiar).
+- Con la primera mitad se probaron otros umbrales de inicio (0,7 y 0,8), de fotograma (0,4), de
+  notas flojas (0,6 y 0,9), notas mínimas de 120 ms, cuatro voces y armónicos al 70 %: ninguno
+  superó en más de 0,2 puntos a la configuración actual (57,6 → 57,8 el mejor), y subir
+  los umbrales solo cambia recall por precisión. No se cambió nada.
+- Transcribir la mezcla entera da F1 34,2 %; el stem «otros» de HTDemucs de 4 stems, 56,7 %
+  (peor que el de guitarra de 6 stems), y sumarle el «otros» del de 6 stems no cambia nada.
+
 ## Batería a MIDI
 
 MDB Drums: batería de 23 canciones reales de MedleyDB con cada golpe anotado.
