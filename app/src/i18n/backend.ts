@@ -125,6 +125,8 @@ export const backendEn: Record<string, string> = {
   "Máster · {1}": "Master · {1}",
   "la pista no es de instrumento": "the track is not an instrument track",
   "no hay ningún proyecto abierto": "no project is open",
+  "se abrió otro proyecto mientras se añadía el audio": "another project was opened while the audio was being added",
+  "no se puede añadir audio mientras se graba": "audio can't be added while recording",
   "el archivo MIDI no tiene notas": "the MIDI file has no notes",
   "motor de audio no disponible: {1}": "audio engine unavailable: {1}",
   "fallo al decodificar": "decoding failed",

@@ -89,8 +89,11 @@ export function SeparationPanel({ job, lastResult, workerReady, onStart, onCance
       {selected?.stems && <p className="small muted">Stems: {selected.stems.join(' · ')}</p>}
       {lastResult && (
         <p className="small muted">
-          Última separación: {lastResult.duration.toFixed(0)} s de audio en {lastResult.seconds.toFixed(1)} s (
-          {lastResult.device.toUpperCase()}).
+          {tr('Última separación: {audio} s de audio en {seconds} s ({device}).', {
+            audio: lastResult.duration.toFixed(0),
+            seconds: lastResult.seconds.toFixed(1),
+            device: lastResult.device.toUpperCase(),
+          })}
         </p>
       )}
     </div>

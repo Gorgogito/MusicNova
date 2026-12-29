@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ask } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { api, errorMessage, events, type ModelInfo, type WorkerStatus } from '../lib/api'
 import { formatBytes } from '../lib/format'
@@ -85,6 +86,13 @@ export function ModelsView({ worker, onError }: { worker: WorkerStatus | null; o
 
   const remove = async (m: ModelInfo) => {
     try {
+      const ok = await ask(tr('¿Eliminar «{name}»? Para volver a usarlo habrá que descargar {size} otra vez.', { name: trBackend(m.name), size: formatBytes(m.size_bytes) }), {
+        title: tr('Eliminar modelo'),
+        kind: 'warning',
+        okLabel: tr('Eliminar'),
+        cancelLabel: tr('Cancelar'),
+      })
+      if (!ok) return
       await api.worker('models.remove', { model_id: m.id })
       refresh()
     } catch (e) {
@@ -139,7 +147,7 @@ export function ModelsView({ worker, onError }: { worker: WorkerStatus | null; o
                       {m.commercial_use ? tr('Uso comercial permitido') : tr('Solo uso no comercial')}
                     </span>
                     <span className="badge">{formatBytes(m.size_bytes)}</span>
-                    {m.min_vram_gb != null && <span className="badge">GPU ≥ {m.min_vram_gb} GB (opcional)</span>}
+                    {m.min_vram_gb != null && <span className="badge">{tr('GPU ≥ {n} GB (opcional)', { n: m.min_vram_gb })}</span>}
                   </div>
                   {m.stems && <p className="small">Stems: {m.stems.join(', ')}</p>}
                   {job ? (

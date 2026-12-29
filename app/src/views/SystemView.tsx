@@ -203,7 +203,7 @@ export function SystemView({
           {!sys && worker?.state === 'ready' && <span className="small muted">{tr('Comprobando el equipo…')}</span>}
           <dl>
             <dt>CPU</dt>
-            <dd>{sys ? `${sys.cpu_count} hilos · ${sys.machine}` : '—'}</dd>
+            <dd>{sys ? tr('{n} hilos · {machine}', { n: sys.cpu_count, machine: sys.machine }) : '—'}</dd>
             <dt>RAM</dt>
             <dd>{formatBytes(sys?.ram_bytes)}</dd>
             <dt>GPU</dt>

@@ -563,6 +563,8 @@ export type WorkerEvent =
 export const api = {
   appInfo: () => invoke<AppInfo>('app_info'),
   importAudio: (path: string) => invoke<ProjectView>('import_audio', { path }),
+  /** Añade un audio como pista del proyecto abierto. */
+  trackImport: (path: string) => invoke<ProjectView>('track_import', { path }),
   importLink: (url: string) => invoke<ProjectView>('import_link', { url }),
   projectExport: (path: string) => invoke<number>('project_export', { path }),
   projectImport: (path: string) => invoke<ProjectView>('project_import', { path }),

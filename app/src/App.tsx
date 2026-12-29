@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { open } from '@tauri-apps/plugin-dialog'
 import {
   api,
   errorMessage,
@@ -24,7 +25,7 @@ import {
 import { Icon } from './components/Icon'
 import { TransportBar } from './components/TransportBar'
 import { ProjectsView } from './views/ProjectsView'
-import { StudioView } from './views/StudioView'
+import { StudioView, type EditHistory, type Panel } from './views/StudioView'
 import { ModelsView } from './views/ModelsView'
 import { SystemView } from './views/SystemView'
 import { useSeparation } from './lib/useSeparation'
@@ -97,15 +98,20 @@ export default function App() {
     }
   }, [showError])
 
+  const [editHistory, setEditHistory] = useState<EditHistory>({ undo: [], redo: [] })
+  const [panelRequest, setPanelRequest] = useState<{ panel: Panel } | null>(null)
+  /** Abre un proyecto. Con `show = false` no cambia de pantalla (al importar varios seguidos). */
   const load = useCallback(
-    async (label: string, action: () => Promise<ProjectView>) => {
+    async (label: string, action: () => Promise<ProjectView>, show = true) => {
       setBusy(label)
       try {
         const p = await action()
+        setEditHistory({ undo: [], redo: [] })
+        setPanelRequest(null)
         setProject(p)
         p.plugin_errors.forEach((e) => showError(tr('Plugin no disponible (suena sin procesar): {error}', { error: trBackend(e) })))
         setTransport({ ...IDLE, duration: timelineEnd(p.tracks) })
-        setView('studio')
+        if (show) setView('studio')
       } catch (e) {
         showError(errorMessage(e))
       } finally {
@@ -116,11 +122,11 @@ export default function App() {
   )
 
   const importAudio = useCallback(
-    (path: string) => load(tr('Importando y analizando el audio…'), () => api.importAudio(path)),
+    (path: string, show = true) => load(tr('Importando y analizando el audio…'), () => api.importAudio(path), show),
     [load],
   )
   const importPackage = useCallback(
-    (path: string) => load(tr('Importando el proyecto…'), () => api.projectImport(path)),
+    (path: string, show = true) => load(tr('Importando el proyecto…'), () => api.projectImport(path), show),
     [load],
   )
   const importLink = useCallback(
@@ -148,15 +154,62 @@ export default function App() {
     }
   }, [recorderFinished, showError])
 
-  // Arrastrar y soltar archivos sobre la ventana.
+  /** Añade archivos de audio como pistas del proyecto abierto. */
+  const addTracks = useCallback(
+    async (paths: string[]) => {
+      setBusy(tr('Añadiendo audio al proyecto…'))
+      for (const path of paths) {
+        try {
+          setProject(await api.trackImport(path))
+        } catch (e) {
+          showError(errorMessage(e))
+        }
+      }
+      setBusy(null)
+    },
+    [showError],
+  )
+  const pickTracks = useCallback(async () => {
+    const picked = await open({
+      multiple: true,
+      directory: false,
+      filters: [{ name: tr('Audio'), extensions: info?.supported_extensions ?? ['wav', 'mp3', 'flac'] }],
+    })
+    if (Array.isArray(picked) && picked.length > 0) await addTracks(picked)
+  }, [info, addTracks])
+
+  // Arrastrar y soltar archivos sobre la ventana. En el Estudio el audio se añade como pista;
+  // en el resto de pantallas (y siempre con paquetes .musicnova) cada archivo es un proyecto.
+  const [dropping, setDropping] = useState(false)
+  const dropToStudio = view === 'studio' && !!project
+  const dropBlocked = !!busy || transport.recording
+  const onDrop = async (paths: string[]) => {
+    if (dropBlocked || batchRunning.current) {
+      showError(tr('No se pueden añadir archivos ahora: espera a que termine la tarea en curso.'))
+      return
+    }
+    const isPackage = (p: string) => /\.musicnova$/i.test(p)
+    if (dropToStudio && !paths.some(isPackage)) return addTracks(paths)
+    for (const p of paths) await (isPackage(p) ? importPackage : importAudio)(p, paths.length === 1)
+    if (paths.length > 1) setView('projects')
+  }
+  const onDropRef = useRef(onDrop)
+  useEffect(() => {
+    onDropRef.current = onDrop
+  })
   useEffect(() => {
     const un = getCurrentWebview().onDragDropEvent((e) => {
-      if (e.payload.type === 'drop' && e.payload.paths.length > 0 && !busy && !batchRunning.current) importAudio(e.payload.paths[0])
+      if (e.payload.type === 'enter') setDropping(e.payload.paths.length > 0)
+      else if (e.payload.type === 'leave') setDropping(false)
+      else if (e.payload.type === 'drop') {
+        setDropping(false)
+        if (e.payload.paths.length > 0) onDropRef.current(e.payload.paths)
+      }
     })
     return () => {
       un.then((f) => f())
     }
-  }, [busy, importAudio])
+  }, [])
 
   // Ajustes de práctica: actualización optimista; se descartan respuestas antiguas
   // para que arrastrar un control no haga saltar el valor.
@@ -350,6 +403,25 @@ export default function App() {
     setProject((p) => p && { ...p, tracks: p.tracks.map((x) => (x.id === t.id ? { ...x, ...t } : x)) })
   }, [])
 
+  // Trabajos de IA del proyecto abierto. Solo uno a la vez: dos modelos en la GPU pueden agotar su memoria.
+  const running: { panel: Panel; label: string; progress: number }[] = []
+  if (separation.job) running.push({ panel: 'separate', label: tr('Separando'), progress: separation.job.progress })
+  if (masterJob.job) running.push({ panel: 'master', label: tr('Masterizando'), progress: masterJob.job.progress })
+  if (lyricsJob.job) running.push({ panel: 'lyrics', label: tr('Transcribiendo la letra'), progress: lyricsJob.job.progress })
+  if (generationJobs.job) running.push({ panel: 'generate', label: GENERATION_LABEL[generationJobs.job.kind], progress: generationJobs.job.progress })
+  if (transcriptionJobs.job) running.push({ panel: 'transcription', label: JOB_LABEL[transcriptionJobs.job.kind], progress: transcriptionJobs.job.progress })
+  if (analysisJob.job) running.push({ panel: 'analysis', label: tr('Analizando'), progress: analysisJob.job.progress })
+  const oneAtATime =
+    <A extends unknown[]>(start: (...args: A) => Promise<void>) =>
+    async (...args: A) => {
+      if (running.length > 0) showError(tr('Espera a que termine el trabajo en curso ({job}) o cancélalo.', { job: running[0].label }))
+      else await start(...args)
+    }
+  const showPanel = (panel: Panel) => {
+    setPanelRequest({ panel })
+    setView('studio')
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -375,59 +447,19 @@ export default function App() {
           <span className={`dot ${worker?.state ?? 'stopped'}`} />
           {worker?.state === 'ready' ? tr('IA local: lista') : worker?.state === 'crashed' ? tr('IA local: error') : tr('IA local: iniciando')}
         </div>
-        {separation.job && (
-          <button className="sidebar-job small" onClick={() => setView('studio')}>
-            {tr('Separando… {pct}%', { pct: Math.round(separation.job.progress * 100) })}
-            <div className="progress">
-              <div style={{ width: `${separation.job.progress * 100}%` }} />
-            </div>
-          </button>
-        )}
-        {masterJob.job && (
-          <button className="sidebar-job small" onClick={() => setView('studio')}>
-            {tr('Masterizando… {pct}%', { pct: Math.round(masterJob.job.progress * 100) })}
-            <div className="progress">
-              <div style={{ width: `${masterJob.job.progress * 100}%` }} />
-            </div>
-          </button>
-        )}
         {transport.recording && (
           <button className="sidebar-job small rec-status" onClick={() => setView('studio')}>
             ● {tr('Grabando… {s} s', { s: Math.floor(transport.recorded) })}
           </button>
         )}
-        {lyricsJob.job && (
-          <button className="sidebar-job small" onClick={() => setView('studio')}>
-            {tr('Transcribiendo… {pct}%', { pct: Math.round(lyricsJob.job.progress * 100) })}
+        {running.map((j) => (
+          <button key={j.panel} className="sidebar-job small" onClick={() => showPanel(j.panel)}>
+            {j.label}… {Math.round(j.progress * 100)}%
             <div className="progress">
-              <div style={{ width: `${lyricsJob.job.progress * 100}%` }} />
+              <div style={{ width: `${j.progress * 100}%` }} />
             </div>
           </button>
-        )}
-        {generationJobs.job && (
-          <button className="sidebar-job small" onClick={() => setView('studio')}>
-            {GENERATION_LABEL[generationJobs.job.kind]}… {Math.round(generationJobs.job.progress * 100)}%
-            <div className="progress">
-              <div style={{ width: `${generationJobs.job.progress * 100}%` }} />
-            </div>
-          </button>
-        )}
-        {transcriptionJobs.job && (
-          <button className="sidebar-job small" onClick={() => setView('studio')}>
-            {JOB_LABEL[transcriptionJobs.job.kind]}… {Math.round(transcriptionJobs.job.progress * 100)}%
-            <div className="progress">
-              <div style={{ width: `${transcriptionJobs.job.progress * 100}%` }} />
-            </div>
-          </button>
-        )}
-        {analysisJob.job && (
-          <button className="sidebar-job small" onClick={() => setView('studio')}>
-            {tr('Analizando… {pct}%', { pct: Math.round(analysisJob.job.progress * 100) })}
-            <div className="progress">
-              <div style={{ width: `${analysisJob.job.progress * 100}%` }} />
-            </div>
-          </button>
-        )}
+        ))}
       </aside>
 
       <main className="content">
@@ -459,22 +491,38 @@ export default function App() {
             onAutomationChange={onAutomationChange}
             onTrackChange={onTrackChange}
             onError={showError}
-            separation={separation}
+            separation={{ ...separation, start: oneAtATime(separation.start) }}
             workerReady={worker?.state === 'ready'}
             onOpenModels={() => setView('models')}
             onPracticeChange={changePractice}
-            analysisJob={analysisJob}
+            analysisJob={{ ...analysisJob, start: oneAtATime(analysisJob.start) }}
             onAnalysisChange={onAnalysisChange}
-            lyricsJob={lyricsJob}
+            lyricsJob={{ ...lyricsJob, start: oneAtATime(lyricsJob.start) }}
             onLyricsChange={onLyrics}
             lufs={{ m: transport.lufs_m, s: transport.lufs_s }}
             onMasterChange={onMasterChange}
-            masterJob={masterJob}
+            masterJob={{ ...masterJob, start: oneAtATime(masterJob.start) }}
             masterWarnings={masterWarnings}
-            transcriptionJobs={transcriptionJobs}
-            generationJobs={generationJobs}
+            transcriptionJobs={{
+              ...transcriptionJobs,
+              startNotes: oneAtATime(transcriptionJobs.startNotes),
+              startPitch: oneAtATime(transcriptionJobs.startPitch),
+              startInstruments: oneAtATime(transcriptionJobs.startInstruments),
+            }}
+            generationJobs={{
+              ...generationJobs,
+              cleanVoice: oneAtATime(generationJobs.cleanVoice),
+              generate: oneAtATime(generationJobs.generate),
+              changeVoice: oneAtATime(generationJobs.changeVoice),
+              installAceStep: oneAtATime(generationJobs.installAceStep),
+              installSeedVc: oneAtATime(generationJobs.installSeedVc),
+            }}
             onNotesChange={onNotesChange}
             onProjectReplaced={onProjectReplaced}
+            history={editHistory}
+            onHistoryChange={setEditHistory}
+            panelRequest={panelRequest}
+            onAddAudio={pickTracks}
           />
         )}
         {view === 'models' && <ModelsView worker={worker} onError={showError} />}
@@ -482,6 +530,12 @@ export default function App() {
       </main>
 
       <TransportBar transport={transport} enabled={!!project} practice={project?.project.practice} onError={showError} />
+
+      {dropping && (
+        <div className="drop-overlay">
+          <strong>{dropToStudio ? tr('Suelta para añadirlo como pista de este proyecto') : tr('Suelta para crear un proyecto con cada archivo')}</strong>
+        </div>
+      )}
 
       <div className="toasts" role="status">
         {toasts.map((t) => (

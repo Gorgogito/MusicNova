@@ -187,7 +187,7 @@ export function AnalysisPanel(props: Props) {
         </header>
         <span className="small muted">
           {analysis.tempo_stable ? tr('Tempo estable') : tr('Tempo variable: el metrónomo sigue los pulsos reales')}
-          {practice.tempo !== 1 && ` · original ${analysis.bpm.toFixed(1)} BPM`}
+          {practice.tempo !== 1 && tr(' · original {bpm} BPM', { bpm: analysis.bpm.toFixed(1) })}
         </span>
         <label className="inline small">
           {tr('Metrónomo sobre')}
@@ -225,7 +225,7 @@ export function AnalysisPanel(props: Props) {
             <option value={0}>{tr('Sin cejilla')}</option>
             {Array.from({ length: 12 }, (_, k) => (
               <option key={k + 1} value={k + 1}>
-                Traste {k + 1}
+                {tr('Traste {n}', { n: k + 1 })}
               </option>
             ))}
           </select>

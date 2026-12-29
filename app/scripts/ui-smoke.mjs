@@ -159,8 +159,8 @@ try {
   })
 
   await step('silencia, divide en el cabezal y deshace', async () => {
-    drive('click', 'titulo=Silenciar (M)', '0')
-    drive('click', 'titulo=Silenciar (M)', '0')
+    drive('click', 'titulo=Silenciar', '0')
+    drive('click', 'titulo=Silenciar', '0')
     const clips = () => evalJs("document.querySelectorAll('.clip').length")
     const before = clips()
     expect(before >= 1, 'no hay clips en la línea de tiempo')
@@ -169,9 +169,23 @@ try {
     await sleep(500)
     const split = clips()
     expect(split === before + 1, `dividir no dejó ${before + 1} clips (hay ${split})`)
+    // El historial sobrevive a salir del Estudio y volver.
+    drive('click', 'texto=Sistema')
+    await sleep(400)
+    drive('click', 'texto=Estudio')
+    await sleep(600)
     drive('key', 'z', 'ctrl')
     await sleep(500)
-    expect(clips() === before, 'Ctrl+Z no deshizo la división')
+    expect(clips() === before, 'Ctrl+Z no deshizo la división al volver al Estudio')
+  })
+
+  await step('añade un audio como pista del proyecto abierto', async () => {
+    await pickFile('texto=Añadir audio', wav)
+    await until(() => text().includes('2 pistas'), 30, 'la pista no se añadió')
+    const dir = join(homedir(), 'Music', 'MusicNova', name)
+    const saved = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8'))
+    const added = saved.tracks.find((t) => t.file.startsWith('audio/imported/'))
+    expect(added && added.clips.length === 1 && existsSync(join(dir, added.file)), 'la pista no quedó guardada en el proyecto')
   })
 
   await step('exporta la mezcla a WAV', async () => {
@@ -192,7 +206,7 @@ try {
     drive('click', 'texto=Proyectos')
     await sleep(500)
     await pickFile('texto=Importar un proyecto compartido (.musicnova)', pkg)
-    await until(() => text().includes(name) && text().includes('1 pista') && existsSync(join(homedir(), 'Music', 'MusicNova', `${name} (2)`, 'project.json')), 30, 'la copia importada no se creó')
+    await until(() => text().includes(name) && text().includes('2 pistas') && existsSync(join(homedir(), 'Music', 'MusicNova', `${name} (2)`, 'project.json')), 30, 'la copia importada no se creó')
   })
 
   await step('la página no registró errores', async () => {
@@ -201,7 +215,8 @@ try {
   })
 } finally {
   try {
-    execFileSync('taskkill', ['/F', '/IM', 'musicnova.exe'], { stdio: 'ignore' })
+    // Solo la aplicación que abrió la prueba (y sus procesos hijos), nunca otra que esté en uso.
+    execFileSync('taskkill', ['/F', '/T', '/PID', String(app.pid)], { stdio: 'ignore' })
   } catch {}
   app.kill()
   await sleep(1500)

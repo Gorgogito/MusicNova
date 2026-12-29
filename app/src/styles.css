@@ -699,6 +699,17 @@ dd {
   background: #241319;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  background: rgba(13, 15, 20, 0.8);
+  font-size: 18px;
+  pointer-events: none;
+  z-index: 20;
+}
 .toast span {
   flex: 1;
   padding-top: 6px;

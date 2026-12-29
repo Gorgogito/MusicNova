@@ -1,5 +1,16 @@
 # Cambios
 
+## Sin publicar
+
+- **Añadir audio a un proyecto**: botón «Añadir audio» en el Estudio, o arrastrando archivos sobre él. Fuera del Estudio cada archivo soltado crea un proyecto (ahora admite varios y paquetes `.musicnova`).
+- **Paneles libres durante los trabajos de IA**: se puede usar Mezcla o Práctica mientras se separa o transcribe; al pulsar el trabajo en la barra lateral se vuelve a su panel. Solo se admite un trabajo a la vez, para no agotar la memoria de la GPU.
+- **Deshacer se conserva** al salir del Estudio y volver.
+- Corregido: los botones M y S anunciaban teclas que hacen otra cosa (añadir marcador y dividir).
+- Corregido: eliminar un modelo pide confirmación.
+- Corregido: las pistas generadas ya no cuentan como stems separados en la biblioteca y los lotes.
+- Corregido: textos que salían en español con la interfaz en inglés; `npm run i18n:check` los detecta ahora.
+- La prueba de humo solo cierra la aplicación que abre ella.
+
 ## 0.3.0
 
 - **Compartir proyectos**: «Exportar proyecto (.musicnova)» crea un único archivo con pistas, análisis, notas y letra (sin la caché); «Importar un proyecto compartido» en Proyectos lo abre como proyecto nuevo, sin pisar nada.

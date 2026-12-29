@@ -428,45 +428,103 @@ fn unique_dir(root: &Path, name: &str) -> PathBuf {
     dir
 }
 
+/// Comprueba que un archivo se puede leer. Vídeo y formatos que symphonia no
+/// conoce necesitan FFmpeg: devuelve su ejecutable (`None` si no hace falta).
+fn ffmpeg_for(src: &Path) -> Result<Option<PathBuf>, String> {
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_lowercase();
+    let native_error = if ffmpeg::FFMPEG_ONLY_EXTENSIONS.contains(&ext.as_str()) {
+        Some("formato no soportado de forma nativa".to_string())
+    } else {
+        audio::decode_file(src).err().map(|e| e.to_string())
+    };
+    match native_error {
+        None => Ok(None),
+        Some(e) => ffmpeg::locate().map(Some).ok_or_else(|| {
+            format!(
+                "No se pudo leer el archivo ({e}). Para vídeo y otros formatos instala FFmpeg \
+                 (gratuito) desde «Modelos IA» → Herramientas."
+            )
+        }),
+    }
+}
+
+/// Copia (o convierte a WAV con FFmpeg) un audio dentro del proyecto. `rel_stem`
+/// es la ruta relativa sin extensión; devuelve la definitiva.
+fn store_source(src: &Path, ffmpeg_exe: Option<&Path>, dir: &Path, rel_stem: &str) -> Result<String, String> {
+    let ext = match ffmpeg_exe {
+        Some(_) => "wav".to_string(),
+        None => src.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_lowercase(),
+    };
+    let rel = format!("{rel_stem}.{ext}");
+    let dest = dir.join(&rel);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(err)?;
+    }
+    match ffmpeg_exe {
+        Some(exe) => ffmpeg::convert_to_wav(exe, src, &dest).map_err(err)?,
+        None => std::fs::copy(src, &dest).map(|_| ()).map_err(err)?,
+    }
+    Ok(rel)
+}
+
+/// Audio añadido a un proyecto que ya existe.
+const IMPORTED_DIR: &str = "audio/imported/";
+
+/// Añade un archivo de audio (o el audio de un vídeo) como pista del proyecto abierto.
+#[tauri::command]
+async fn track_import(app: AppHandle, path: String) -> Result<ProjectView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let engine = state.engine()?;
+        let (dir, _) = session_snapshot(&state)?;
+        let src = PathBuf::from(&path);
+        let ffmpeg_exe = ffmpeg_for(&src)?;
+        let name = src.file_stem().and_then(|s| s.to_str()).unwrap_or("Audio").to_string();
+        let mut info = TrackInfo::new(name, TrackKind::Other, String::new());
+        info.file = store_source(&src, ffmpeg_exe.as_deref(), &dir, &format!("{IMPORTED_DIR}{}", info.id))?;
+        let stored = dir.join(&info.file);
+        let added = (|| {
+            // La copia puede tardar: el proyecto se vuelve a leer para no pisar cambios.
+            let (now, mut project) = session_snapshot(&state)?;
+            if now != dir {
+                return Err("se abrió otro proyecto mientras se añadía el audio".to_string());
+            }
+            if engine.is_recording() {
+                return Err("no se puede añadir audio mientras se graba".to_string());
+            }
+            let before = engine.state();
+            engine.pause().map_err(err)?;
+            project.tracks.push(info);
+            let view = load_into_engine(&state, dir.clone(), project.clone())?;
+            // `load_into_engine` ya creó el clip de la pista y guardó el proyecto.
+            // Desde aquí la pista ya está guardada: un fallo al recolocar el cabezal no la deshace.
+            let _ = engine.seek(before.position_frames);
+            Ok(view)
+        })();
+        if added.is_err() {
+            let _ = std::fs::remove_file(&stored);
+        }
+        added
+    })
+    .await
+    .map_err(err)?
+}
+
 #[tauri::command]
 async fn import_audio(app: AppHandle, path: String) -> Result<ProjectView, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let src = PathBuf::from(&path);
-        let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_lowercase();
-        // Valida el archivo antes de crear nada en disco. Vídeo y formatos que
-        // symphonia no conoce pasan por FFmpeg.
-        let native_error = if ffmpeg::FFMPEG_ONLY_EXTENSIONS.contains(&ext.as_str()) {
-            Some("formato no soportado de forma nativa".to_string())
-        } else {
-            audio::decode_file(&src).err().map(|e| e.to_string())
-        };
-        let ffmpeg_exe = match &native_error {
-            None => None,
-            Some(e) => Some(ffmpeg::locate().ok_or_else(|| {
-                format!(
-                    "No se pudo leer el archivo ({e}). Para vídeo y otros formatos instala FFmpeg \
-                     (gratuito) desde «Modelos IA» → Herramientas."
-                )
-            })?),
-        };
-
+        // Valida el archivo antes de crear nada en disco.
+        let ffmpeg_exe = ffmpeg_for(&src)?;
         let name = src.file_stem().and_then(|s| s.to_str()).unwrap_or("Proyecto").to_string();
         let dir = unique_dir(&state.projects_root, &name);
         Project::create_dirs(&dir).map_err(err)?;
-        let rel = match &ffmpeg_exe {
-            Some(exe) => {
-                let rel = "audio/original.wav".to_string();
-                if let Err(e) = ffmpeg::convert_to_wav(exe, &src, &dir.join(&rel)) {
-                    let _ = std::fs::remove_dir_all(&dir);
-                    return Err(e.to_string());
-                }
-                rel
-            }
-            None => {
-                let rel = format!("audio/original.{ext}");
-                std::fs::copy(&src, dir.join(&rel)).map_err(err)?;
-                rel
+        let rel = match store_source(&src, ffmpeg_exe.as_deref(), &dir, "audio/original") {
+            Ok(rel) => rel,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(e);
             }
         };
 
@@ -538,9 +596,8 @@ fn list_projects(state: State<'_, AppState>) -> Vec<ProjectSummary> {
                 continue;
             }
             if let Ok(p) = Project::load(&dir) {
-                let has_stems = p.tracks.iter().any(|t| {
-                    matches!(t.kind, TrackKind::Vocals | TrackKind::Drums | TrackKind::Bass | TrackKind::Guitar | TrackKind::Piano | TrackKind::Other)
-                });
+                // Por la carpeta y no por el tipo: las pistas generadas y las añadidas comparten tipos.
+                let has_stems = p.tracks.iter().any(|t| t.file.starts_with("audio/stems/"));
                 let analysis = Analysis::load(&dir).ok().flatten();
                 out.push(ProjectSummary {
                     dir: dir.display().to_string(),
@@ -1571,7 +1628,7 @@ fn track_remove(state: State<'_, AppState>, track_id: Uuid) -> Result<(), String
     project.save(&dir).map_err(err)?;
     let slot_ids = plugin_slot_ids(project);
     mn_plugin::retain_instances(|id| slot_ids.iter().any(|s| s == id));
-    if [RECORDINGS_DIR, transcribe::MIDI_DIR, transcribe::TUNED_DIR, generate::DENOISED_DIR, generate::GENERATED_DIR, instruments::INSTRUMENTS_DIR]
+    if [RECORDINGS_DIR, transcribe::MIDI_DIR, transcribe::TUNED_DIR, generate::DENOISED_DIR, generate::GENERATED_DIR, instruments::INSTRUMENTS_DIR, IMPORTED_DIR]
         .iter()
         .any(|d| track.file.starts_with(d))
     {
@@ -1678,6 +1735,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             import_audio,
+            track_import,
             create_project,
             open_project,
             list_projects,

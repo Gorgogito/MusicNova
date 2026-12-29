@@ -94,9 +94,15 @@ interface Props {
   onNotesChange: (t: Transcription) => void
   /** El proyecto cambió entero (pistas nuevas generadas en el núcleo). */
   onProjectReplaced: (p: ProjectView) => void
+  /** Historial de deshacer: vive en App para sobrevivir a los cambios de pantalla. */
+  history: EditHistory
+  onHistoryChange: (h: EditHistory) => void
+  /** Petición de abrir un panel (p. ej. al pulsar un trabajo en la barra lateral). */
+  panelRequest: { panel: Panel } | null
+  onAddAudio: () => void
 }
 
-type Panel = 'separate' | 'export' | 'practice' | 'analysis' | 'lyrics' | 'mix' | 'master' | 'record' | 'transcription' | 'generate' | 'instruments'
+export type Panel = 'separate' | 'export' | 'practice' | 'analysis' | 'lyrics' | 'mix' | 'master' | 'record' | 'transcription' | 'generate' | 'instruments'
 
 const HEADER_W = 280
 const MAX_ZOOM = 64
@@ -109,6 +115,10 @@ type Change =
   | { kind: 'automation'; trackId: string | null; before: AutomationLane[]; after: AutomationLane[] }
   | { kind: 'notes'; trackId: string; before: Note[]; after: Note[] }
 type Edit = Change[]
+export interface EditHistory {
+  undo: Edit[]
+  redo: Edit[]
+}
 /** Clave de canal para mostrar u ocultar su automatización. */
 const MASTER_KEY = 'master'
 
@@ -137,31 +147,28 @@ export function StudioView({
   generationJobs,
   onNotesChange,
   onProjectReplaced,
+  history,
+  onHistoryChange,
+  panelRequest,
+  onAddAudio,
 }: Props) {
   const position = transport.position
   const recording = transport.recording
   const practice = project.project.practice
-  const hasStems = project.tracks.some((t) => t.kind !== 'mix')
+  const hasStems = project.tracks.some((t) => t.file.startsWith('audio/stems/'))
   const hasMix = project.tracks.some((t) => t.kind === 'mix')
   const analysis = project.analysis
   const [panel, setPanel] = useState<Panel | null>(
-    !hasMix ? 'record' : hasStems ? (analysis ? 'analysis' : 'practice') : 'separate',
+    // Si hay un trabajo en marcha se abre su panel, pero se puede cambiar a cualquier otro.
+    panelRequest?.panel ?? (!hasMix ? 'record' : hasStems ? (analysis ? 'analysis' : 'practice') : 'separate'),
   )
-  const shownPanel = recording
-    ? 'record'
-    : separation.job
-    ? 'separate'
-    : analysisJob.job
-      ? 'analysis'
-      : lyricsJob.job
-        ? 'lyrics'
-        : masterJob.job
-          ? 'master'
-          : transcriptionJobs.job
-            ? 'transcription'
-            : generationJobs.job
-              ? 'generate'
-              : panel
+  const [seenRequest, setSeenRequest] = useState(panelRequest)
+  if (panelRequest !== seenRequest) {
+    setSeenRequest(panelRequest)
+    if (panelRequest) setPanel(panelRequest.panel)
+  }
+  // Mientras se graba solo se ve el panel de grabación.
+  const shownPanel = recording ? 'record' : panel
   const [notation, setNotation] = usePref<Notation>('notation', 'english', ['english', 'latin'])
   const [instrument, setInstrument] = usePref<'guitar' | 'piano'>('instrument', 'guitar', ['guitar', 'piano'])
 
@@ -204,6 +211,7 @@ export function StudioView({
   // A/B del master por referencia: A silencia la pista de master; B la deja sola.
   const toggleMasterAB = (t: TrackView) => update(t, t.solo ? { solo: false, mute: true } : { solo: true, mute: false })
 
+  const togglePanel = (p: Panel) => setPanel(panel === p ? null : p)
   const openFx = (trackId: string) => {
     setMixChannel(trackId)
     setPanel('mix')
@@ -291,12 +299,17 @@ export function StudioView({
     (t: number, pxPerSec: number, free: boolean) => (snapOn === 'off' || free ? t : snapTo(grid, t, 10 / pxPerSec)),
     [snapOn, grid],
   )
-  const undoStack = useRef<Edit[]>([])
-  const redoStack = useRef<Edit[]>([])
-  // Tamaños de las pilas para la interfaz (las pilas viven en refs). El
-  // historial se reinicia al cambiar de proyecto porque la vista se monta de nuevo.
-  const [history, setHistory] = useState({ undo: 0, redo: 0 })
-  const syncHistory = () => setHistory({ undo: undoStack.current.length, redo: redoStack.current.length })
+  const historyRef = useRef(history)
+  useEffect(() => {
+    historyRef.current = history
+  })
+  const setHistory = useCallback(
+    (h: EditHistory) => {
+      historyRef.current = h
+      onHistoryChange(h)
+    },
+    [onHistoryChange],
+  )
 
   const saveClips = useCallback(
     (trackId: string, clips: Clip[]) => {
@@ -395,13 +408,10 @@ export function StudioView({
     (edit: Edit) => {
       const changed = edit.filter((e) => JSON.stringify(e.before) !== JSON.stringify(e.after))
       if (changed.length === 0) return
-      undoStack.current.push(changed)
-      if (undoStack.current.length > 200) undoStack.current.shift()
-      redoStack.current = []
-      syncHistory()
+      setHistory({ undo: [...historyRef.current.undo, changed].slice(-200), redo: [] })
       changed.forEach((e) => applyChange(e, 'after'))
     },
-    [applyChange],
+    [applyChange, setHistory],
   )
 
   /** Tocar en vivo: lo grabado se añade a las notas de la pista (con deshacer). */
@@ -420,20 +430,24 @@ export function StudioView({
     onError,
   })
 
-  const undo = useCallback(() => {
-    const e = undoStack.current.pop()
-    if (!e) return
-    redoStack.current.push(e)
-    syncHistory()
-    e.forEach((c) => applyChange(c, 'before'))
-  }, [applyChange])
-  const redo = useCallback(() => {
-    const e = redoStack.current.pop()
-    if (!e) return
-    undoStack.current.push(e)
-    syncHistory()
-    e.forEach((c) => applyChange(c, 'after'))
-  }, [applyChange])
+  /** Mueve la última edición de una pila a la otra y la aplica. */
+  const stepHistory = useCallback(
+    (from: 'undo' | 'redo') => {
+      const stacks = { undo: [...historyRef.current.undo], redo: [...historyRef.current.redo] }
+      const exists = (c: Change) => c.trackId === null || projectRef.current.tracks.some((t) => t.id === c.trackId)
+      let edit: Edit | undefined
+      // Se saltan las ediciones de pistas que ya no existen (borradas o vueltas a separar).
+      do {
+        edit = stacks[from].pop()?.filter(exists)
+      } while (edit && edit.length === 0)
+      if (edit) stacks[from === 'undo' ? 'redo' : 'undo'].push(edit)
+      setHistory(stacks)
+      edit?.forEach((c) => applyChange(c, from === 'undo' ? 'before' : 'after'))
+    },
+    [applyChange, setHistory],
+  )
+  const undo = useCallback(() => stepHistory('undo'), [stepHistory])
+  const redo = useCallback(() => stepHistory('redo'), [stepHistory])
 
   // ---- Automatización ---------------------------------------------------------
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -538,7 +552,7 @@ export function StudioView({
             </button>
           </div>
           <div className="auto-hint small muted">
-            Clic: añadir punto · arrastrar: mover (Mayús: solo el valor) · doble clic o clic derecho: borrar
+            {tr('Clic: añadir punto · arrastrar: mover (Mayús: solo el valor) · doble clic o clic derecho: borrar')}
           </div>
         </div>
       </>
@@ -614,6 +628,7 @@ export function StudioView({
   const removable = (t: TrackView) =>
     t.kind === 'recording' ||
     t.kind === 'instrument' ||
+    t.file.startsWith('audio/imported/') ||
     (t.kind === 'generated' && ['audio/midi/', 'audio/tuned/', 'audio/denoised/', 'audio/generated/'].some((d) => t.file.startsWith(d)))
   const removeTrack = async (t: TrackView) => {
     const ok = await ask(tr('¿Eliminar «{name}»? Su audio se borrará del proyecto.', { name: t.name }), {
@@ -692,69 +707,69 @@ export function StudioView({
         <div className="toolbar">
           <button
             className={`btn ${shownPanel === 'record' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'record' ? null : 'record')}
+            onClick={() => togglePanel('record')}
           >
             <Icon name="mic" size={16} /> {tr('Grabar')}
           </button>
           <button
             className={`btn ${shownPanel === 'separate' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'separate' ? null : 'separate')}
+            onClick={() => togglePanel('separate')}
           >
             <Icon name="model" size={16} /> {hasStems ? tr('Volver a separar') : tr('Separar stems')}
           </button>
           <button
             className={`btn ${shownPanel === 'analysis' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'analysis' ? null : 'analysis')}
+            onClick={() => togglePanel('analysis')}
           >
             <Icon name="chord" size={16} /> {tr('Análisis')}
           </button>
           <button
             className={`btn ${shownPanel === 'transcription' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'transcription' ? null : 'transcription')}
+            onClick={() => togglePanel('transcription')}
           >
             <Icon name="piano" size={16} /> {tr('Transcripción')}
           </button>
           <button
             className={`btn ${shownPanel === 'instruments' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'instruments' ? null : 'instruments')}
+            onClick={() => togglePanel('instruments')}
             title={tr('Pistas de instrumento: notas MIDI con sintetizador o plugin')}
           >
             <Icon name="music" size={16} /> {tr('Instrumentos')}
           </button>
           <button
             className={`btn ${shownPanel === 'generate' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'generate' ? null : 'generate')}
+            onClick={() => togglePanel('generate')}
             title={tr('Limpiar ruido y generar acompañamientos con IA')}
           >
             <Icon name="sparkle" size={16} /> {tr('IA generativa')}
           </button>
           <button
             className={`btn ${shownPanel === 'lyrics' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'lyrics' ? null : 'lyrics')}
+            onClick={() => togglePanel('lyrics')}
           >
             <Icon name="lyrics" size={16} /> {tr('Letra')}
           </button>
           <button
             className={`btn ${shownPanel === 'mix' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'mix' ? null : 'mix')}
+            onClick={() => togglePanel('mix')}
           >
             <Icon name="sliders" size={16} /> {tr('Mezcla')}
           </button>
           <button
             className={`btn ${shownPanel === 'master' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'master' ? null : 'master')}
+            onClick={() => togglePanel('master')}
           >
             <Icon name="star" size={16} /> {tr('Máster')}
           </button>
           <button
             className={`btn ${shownPanel === 'practice' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'practice' ? null : 'practice')}
+            onClick={() => togglePanel('practice')}
           >
             <Icon name="music" size={16} /> {tr('Práctica')}
           </button>
           <button
             className={`btn ${shownPanel === 'export' ? 'active' : ''}`}
-            onClick={() => setPanel(panel === 'export' ? null : 'export')}
+            onClick={() => togglePanel('export')}
           >
             <Icon name="download" size={16} /> {tr('Exportar')}
           </button>
@@ -888,10 +903,10 @@ export function StudioView({
       )}
 
       <div className="edit-bar">
-        <button className="btn ghost small" onClick={undo} disabled={history.undo === 0 || recording} title={tr('Deshacer (Ctrl+Z)')}>
+        <button className="btn ghost small" onClick={undo} disabled={history.undo.length === 0 || recording} title={tr('Deshacer (Ctrl+Z)')}>
           <Icon name="undo" size={15} /> {tr('Deshacer')}
         </button>
-        <button className="btn ghost small" onClick={redo} disabled={history.redo === 0 || recording} title={tr('Rehacer (Ctrl+Mayús+Z)')}>
+        <button className="btn ghost small" onClick={redo} disabled={history.redo.length === 0 || recording} title={tr('Rehacer (Ctrl+Mayús+Z)')}>
           <Icon name="redo" size={15} /> {tr('Rehacer')}
         </button>
         <button
@@ -904,6 +919,9 @@ export function StudioView({
         </button>
         <button className="btn ghost small" onClick={deleteSelected} disabled={!selectedTrack || recording} title={tr('Eliminar el clip seleccionado (Supr)')}>
           <Icon name="trash" size={15} /> {tr('Eliminar clip')}
+        </button>
+        <button className="btn ghost small" onClick={onAddAudio} disabled={recording} title={tr('Añadir archivos de audio como pistas de este proyecto (también puedes arrastrarlos aquí)')}>
+          <Icon name="plus" size={15} /> {tr('Añadir audio')}
         </button>
         <label className="check small" title={tr('Al mover o recortar, los bordes se pegan a los pulsos (mantén Alt para moverlos libremente)')}>
           <input type="checkbox" checked={snapOn === 'on'} onChange={(e) => setSnapOn(e.target.checked ? 'on' : 'off')} />
@@ -1006,14 +1024,14 @@ export function StudioView({
                 <div className="lane-buttons">
                   <button
                     className={`toggle mute ${t.mute ? 'on' : ''}`}
-                    title={tr('Silenciar (M)')}
+                    title={tr('Silenciar')}
                     onClick={() => update(t, { mute: !t.mute })}
                   >
                     M
                   </button>
                   <button
                     className={`toggle solo ${t.solo ? 'on' : ''}`}
-                    title={tr('Solo (S)')}
+                    title={tr('Solo')}
                     onClick={() => update(t, { solo: !t.solo })}
                   >
                     S

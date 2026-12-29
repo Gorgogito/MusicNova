@@ -301,7 +301,7 @@ export function PracticePanel({ practice: p, position, duration, hasBeats, onCha
               value={p.trainer_every}
               onChange={(e) => onChange({ trainer_every: Number(e.target.value) })}
             />
-            vueltas
+            {tr('vueltas')}
           </label>
         </div>
         {!p.loop_enabled && <span className="small muted">{tr('Activa un bucle para usarlo.')}</span>}

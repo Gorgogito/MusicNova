@@ -146,7 +146,7 @@ export function LyricsPanel(props: Props) {
 
   const exportAs = async (f: (typeof EXPORTS)[number]) => {
     try {
-      const suffix = f.id === 'lrc_words' ? ' (karaoke)' : f.id === 'lrc_translation' ? ' (traducción)' : f.id === 'srt_bilingual' ? ' (bilingüe)' : ''
+      const suffix = f.id === 'lrc_words' ? ' (karaoke)' : f.id === 'lrc_translation' ? ` (${tr('traducción')})` : f.id === 'srt_bilingual' ? ` (${tr('bilingüe')})` : ''
       const path = await save({
         defaultPath: `${props.projectName}${suffix}.${f.ext}`,
         filters: [{ name: f.ext.toUpperCase(), extensions: [f.ext] }],
@@ -244,7 +244,7 @@ function Karaoke({ lines, position, onSeek }: { lines: LyricLine[]; position: nu
           </div>
         )
       })}
-      {i < 0 && <span className="small muted">La letra empieza en {formatTime(lines[0].start).slice(0, -3)}</span>}
+      {i < 0 && <span className="small muted">{tr('La letra empieza en {time}', { time: formatTime(lines[0].start).slice(0, -3) })}</span>}
     </div>
   )
 }

@@ -122,7 +122,7 @@ export function PluginControls({ slotId }: { slotId: string }) {
           <Icon name="sliders" size={14} /> {tr('Abrir interfaz')}
         </button>
         <button className={`btn ghost small ${open ? 'active' : ''}`} onClick={() => setOpen(!open)}>
-          Parámetros{params ? ` (${params.length})` : ''}
+          {tr('Parámetros')}{params ? ` (${params.length})` : ''}
         </button>
       </div>
       {error && (

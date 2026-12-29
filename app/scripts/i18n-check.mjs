@@ -39,8 +39,35 @@ function uiIds() {
   return ids
 }
 
+/** Texto en español que se ve en la interfaz sin pasar por tr() ni plural() (heurística sobre el JSX). */
+function untranslated() {
+  const out = []
+  for (const f of walk(join(app, 'src'), /\.tsx$/)) {
+    const blank = (s) => s.replace(/[^\n]/g, ' ')
+    const src = readFileSync(f, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, blank)
+      .replace(new RegExp(String.raw`(?:${STR})`, 'g'), blank)
+    src.split('\n').forEach((line, i) => {
+      if (/=>|^\s*(import|type|interface|const|let|return|if|else)\b.*[^>]$/.test(line) && !/`/.test(line)) return
+      const parts = [
+        // Entre etiquetas o llaves: >texto<, }texto<, texto suelto en su línea.
+        ...[...line.matchAll(/(?:^|[>}])([^<>{}=;()`]+)(?=$|[<{])/g)].map((m) => m[1]),
+        // Plantillas: lo que queda al quitar los huecos.
+        ...[...line.matchAll(/`([^`]*)`/g)].map((m) => m[1].replace(/\$\{[^}]*\}/g, ' ')),
+      ]
+      for (const p of parts) {
+        const t = p.trim()
+        if (/[a-záéíóúñ]{3,}/i.test(t) && (VISIBLE.test(t)) && !/^[\w.]+[,:]|[?|&]{2}|^\W*\w+:/.test(t)) out.push(`${JSON.stringify(t)}   (${f.split(/[\\/]/).pop()}:${i + 1})`)
+      }
+    })
+  }
+  return out
+}
+
 // ---- Backend ----------------------------------------------------------------------
 const SPANISH = /[áéíóúñ¿¡]|\b(el|la|los|las|de|del|un|una|para|con|sin|por|que|no|se|al|en|ya|más|esta|este|hay|pista|archivo|proyecto|modelo|falló|listo)\b/i
+
+const VISIBLE = /[áéíóúñ¿¡]|(?<![\w-])(el|la|los|las|de|del|un|una|para|con|sin|por|que|vueltas|hilos|fundidos|canal|traste|opcional|audio en|original)(?![\w-])/i
 
 /** Huecos de formato → {1}, {2}… ({{ y }} son llaves literales). */
 function normalize(s, py) {
@@ -131,5 +158,8 @@ if (process.argv.includes('--list')) {
 } else {
   const a = report('Interfaz', uiIds(), catalogKeys('en.ts'))
   const b = report('Backend', backendIds(), catalogKeys('backend.ts'))
-  if (a + b) process.exit(1)
+  const raw = untranslated()
+  console.log(`Texto sin traducir en la interfaz: ${raw.length}`)
+  for (const t of raw) console.log(`  sin tr(): ${t}`)
+  if (a + b + raw.length) process.exit(1)
 }

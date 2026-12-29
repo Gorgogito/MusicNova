@@ -69,8 +69,7 @@ export async function jobWaiter() {
   }
 }
 
-const STEM_KINDS = ['vocals', 'backing_vocals', 'drums', 'bass', 'guitar', 'piano', 'other']
-const hasStems = (p: ProjectView) => p.tracks.some((t) => STEM_KINDS.includes(t.kind))
+const hasStems = (p: ProjectView) => p.tracks.some((t) => t.file.startsWith('audio/stems/'))
 
 export function useBatch(onFinished: () => void, onError: (m: string) => void) {
   const [items, setItems] = useState<BatchItem[]>([])

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { Clip, TrackView } from '../lib/api'
 import { clipEnd, fadeCurve, moveClip, replaceClip, setFadeIn, setFadeOut, trimEnd, trimStart } from '../lib/clips'
 import { Waveform } from './Waveform'
+import { tr } from '../i18n'
 
 type Mode = 'move' | 'trim-start' | 'trim-end' | 'fade-in' | 'fade-out'
 
@@ -155,7 +156,7 @@ export function ClipLane(props: Props) {
             style={{ left: pct(c.start), width: pct(c.length), ['--clip-color' as string]: props.color }}
             onPointerDown={(e) => onClipDown(e, c)}
             onPointerMove={(e) => onClipHover(e, c)}
-            title={`${c.start.toFixed(2)} s – ${clipEnd(c).toFixed(2)} s${c.fade_in || c.fade_out ? ` · fundidos ${c.fade_in.toFixed(2)} / ${c.fade_out.toFixed(2)} s` : ''}`}
+            title={`${c.start.toFixed(2)} s – ${clipEnd(c).toFixed(2)} s${c.fade_in || c.fade_out ? tr(' · fundidos {a} / {b} s', { a: c.fade_in.toFixed(2), b: c.fade_out.toFixed(2) }) : ''}`}
           >
             <Waveform peaks={track.peaks} from={c.source_start} span={c.length} sampleRate={props.sampleRate} color={props.color} />
             {(fi > 0 || fo > 0) && (

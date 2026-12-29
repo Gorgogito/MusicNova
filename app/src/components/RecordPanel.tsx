@@ -15,7 +15,7 @@ interface Props {
 /** Opciones de canales para un dispositivo con `n` entradas. */
 function channelOptions(n: number): { value: string; label: string; channels: InputChannels }[] {
   const out = []
-  for (let c = 0; c < n; c++) out.push({ value: `mono:${c}`, label: `Mono · canal ${c + 1}`, channels: { mode: 'mono', first: c } as InputChannels })
+  for (let c = 0; c < n; c++) out.push({ value: `mono:${c}`, label: tr('Mono · canal {n}', { n: c + 1 }), channels: { mode: 'mono', first: c } as InputChannels })
   for (let c = 0; c + 1 < n; c += 2)
     out.push({ value: `stereo:${c}`, label: tr('Estéreo · canales {a}-{b}', { a: c + 1, b: c + 2 }), channels: { mode: 'stereo', first: c } as InputChannels })
   return out
