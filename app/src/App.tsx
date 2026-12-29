@@ -93,7 +93,6 @@ export default function App() {
 
   useEffect(() => {
     api.appInfo().then(setInfo).catch((e) => showError(errorMessage(e)))
-    api.workerStatus().then(setWorker).catch(() => {})
     const subs = [
       events.transport(setTransport),
       events.workerStatus(setWorker),
@@ -107,6 +106,16 @@ export default function App() {
       subs.forEach((p) => p.then((un) => un()))
     }
   }, [showError])
+
+  // Mientras la IA arranca se consulta su estado: si el aviso «lista» llega antes de suscribirse, no se pierde.
+  const workerSettled = worker?.state === 'ready' || worker?.state === 'crashed'
+  useEffect(() => {
+    if (workerSettled) return
+    const check = () => api.workerStatus().then(setWorker).catch(() => {})
+    check()
+    const timer = setInterval(check, 2000)
+    return () => clearInterval(timer)
+  }, [workerSettled])
 
   const [editHistory, setEditHistory] = useState<EditHistory>({ undo: [], redo: [] })
   const [panelRequest, setPanelRequest] = useState<{ panel: Panel } | null>(null)

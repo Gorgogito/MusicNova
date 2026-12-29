@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.5.0
 
 - **Estudio rediseñado**: la línea de tiempo está siempre visible, con la regla fija, y los paneles se abren debajo, en un panel de altura ajustable. Los 11 botones se agrupan en cinco secciones: Preparar, Crear, Mezclar, Practicar y Exportar.
 - **Pistas compactas** para ver más a la vez, y **ayuda de atajos** en el botón «?» (o con la tecla ?).
@@ -17,6 +17,7 @@
 - Corregido: eliminar un modelo pide confirmación.
 - Corregido: las pistas generadas ya no cuentan como stems separados en la biblioteca y los lotes.
 - Corregido: textos que salían en español con la interfaz en inglés; `npm run i18n:check` los detecta ahora.
+- Corregido: si el aviso de que la IA está lista se perdía al arrancar, la interfaz se quedaba en «iniciando».
 - La prueba de humo solo cierra la aplicación que abre ella.
 
 ## 0.3.0
