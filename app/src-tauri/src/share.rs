@@ -24,7 +24,7 @@ fn skipped(rel: &Path) -> bool {
     first == "cache" || rel.extension().and_then(|e| e.to_str()) == Some("tmp") || rel.to_string_lossy().ends_with(".tmp")
 }
 
-fn collect(dir: &Path, base: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+pub(crate) fn collect(dir: &Path, base: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     for e in std::fs::read_dir(dir)? {
         let e = e?;
         let path = e.path();

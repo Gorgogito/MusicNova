@@ -180,6 +180,7 @@ pub fn notes_apply(state: State<'_, AppState>, track_id: Uuid) -> Result<Transcr
     t.set_track(TrackNotes { track_id, mode: result.mode, notes: result.notes });
     t.save(&dir).map_err(err)?;
     let _ = std::fs::remove_file(path);
+    crate::library::drop_temp(&dir, &[&format!("notes_input_{track_id}.wav")]);
     Ok(t)
 }
 
@@ -362,6 +363,7 @@ pub fn pitch_apply(state: State<'_, AppState>, track_id: Uuid) -> Result<PitchCu
     curve.track_id = Some(track_id);
     curve.save(&dir).map_err(err)?;
     let _ = std::fs::remove_file(path);
+    crate::library::drop_temp(&dir, &["pitch_input.wav"]);
     Ok(curve)
 }
 
@@ -432,6 +434,10 @@ pub async fn instruments_start(app: AppHandle, model_id: Option<String>, device:
 #[tauri::command]
 pub fn instruments_apply(state: State<'_, AppState>) -> Result<InstrumentReport, String> {
     let (dir, _) = session_snapshot(&state)?;
+    crate::library::drop_temp(
+        &dir,
+        &["instruments_input.wav", "instruments_vocals.wav", "instruments_drums.wav", "instruments_bass.wav", "instruments_guitar.wav", "instruments_piano.wav", "instruments_other.wav"],
+    );
     InstrumentReport::load(&dir).map_err(err)?.ok_or_else(|| "la detección no generó resultados".into())
 }
 

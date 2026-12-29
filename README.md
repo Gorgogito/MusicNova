@@ -57,6 +57,7 @@ Variables opcionales:
 |---|---|
 | `MUSICNOVA_PYTHON` | Intérprete de Python para el worker (por defecto `ai-worker/.venv`) |
 | `MUSICNOVA_WORKER_DIR` | Carpeta del worker |
+| `MUSICNOVA_PROJECTS` | Carpeta de la biblioteca (por defecto `Música\MusicNova`) |
 | `MUSICNOVA_DATA` | Carpeta de datos y modelos (por defecto `%LOCALAPPDATA%\MusicNova`) |
 
 ## Atajos de teclado (Estudio)

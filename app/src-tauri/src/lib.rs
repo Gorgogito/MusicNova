@@ -6,6 +6,7 @@ mod share;
 mod generate;
 mod i18n;
 mod instruments;
+mod library;
 mod live;
 mod updates;
 mod transcribe;
@@ -113,6 +114,11 @@ struct ProjectSummary {
     /// Del análisis, si lo hay.
     bpm: Option<f64>,
     key: Option<String>,
+    has_analysis: bool,
+    has_lyrics: bool,
+    /// Espacio en disco, y la parte de audio temporal que se puede borrar.
+    size_bytes: u64,
+    temp_bytes: u64,
 }
 
 /// Etiquetas y setlists de la biblioteca. Los proyectos se identifican por el nombre de su carpeta.
@@ -219,6 +225,11 @@ fn load_into_engine(state: &AppState, dir: PathBuf, mut project: Project) -> Res
     }
 
     engine.clear().map_err(err)?;
+    // Una copia de un proyecto comparte los identificadores de sus efectos: al cambiar de
+    // proyecto no se reutilizan las instancias de plugins del anterior.
+    if state.session.lock().unwrap().dir.as_ref() != Some(&dir) {
+        mn_plugin::retain_instances(|_| false);
+    }
     let mut ids = HashMap::new();
     let mut buffers = HashMap::new();
     let mut native_rate = rate;
@@ -599,12 +610,18 @@ fn list_projects(state: State<'_, AppState>) -> Vec<ProjectSummary> {
                 // Por la carpeta y no por el tipo: las pistas generadas y las añadidas comparten tipos.
                 let has_stems = p.tracks.iter().any(|t| t.file.starts_with("audio/stems/"));
                 let analysis = Analysis::load(&dir).ok().flatten();
+                let has_lyrics = Lyrics::path(&dir).is_file();
+                let (size_bytes, temp_bytes) = (library::dir_size(&dir), library::temp_size(&dir));
                 out.push(ProjectSummary {
                     dir: dir.display().to_string(),
                     name: p.name,
                     modified: p.modified,
                     tracks: p.tracks.len(),
                     has_stems,
+                    has_analysis: analysis.is_some(),
+                    has_lyrics,
+                    size_bytes,
+                    temp_bytes,
                     bpm: analysis.as_ref().map(|a| a.bpm),
                     key: analysis.map(|a| a.key.label),
                 });
@@ -913,6 +930,7 @@ async fn separate_apply(app: AppHandle, stems: Vec<StemOutput>) -> Result<Projec
             project.tracks.push(TrackInfo::new(i18n::stem_name(&s.name, &s.label), stem_kind(&s.name).0, rel));
         }
         project.save(&dir).map_err(err)?;
+        library::drop_temp(&dir, &["separation_input.wav"]);
         let view = load_into_engine(&state, dir, project)?;
         engine.seek(before.position_frames).map_err(err)?;
         Ok(view)
@@ -982,6 +1000,7 @@ fn analysis_apply(state: State<'_, AppState>) -> Result<AnalysisApplied, String>
     project.practice = p.clone();
     project.save(&dir).map_err(err)?;
     s.analysis = Some(analysis.clone());
+    library::drop_temp(&dir, &["analysis_input.wav"]);
     Ok(AnalysisApplied { analysis, practice: p })
 }
 
@@ -1048,13 +1067,19 @@ async fn lyrics_start(
 #[tauri::command]
 fn lyrics_apply(state: State<'_, AppState>) -> Result<Lyrics, String> {
     let (dir, _) = session_snapshot(&state)?;
+    library::drop_temp(&dir, &["lyrics_input.wav"]);
     Lyrics::load(&dir).map_err(err)?.ok_or_else(|| "la transcripción no generó resultados".into())
 }
 
 /// Guarda la letra corregida a mano.
 #[tauri::command]
-fn lyrics_update(state: State<'_, AppState>, lyrics: Lyrics) -> Result<Lyrics, String> {
-    let (dir, _) = session_snapshot(&state)?;
+fn lyrics_update(state: State<'_, AppState>, lyrics: Lyrics, dir: String) -> Result<Lyrics, String> {
+    let (open, _) = session_snapshot(&state)?;
+    // Una traducción puede acabar cuando ya se abrió otro proyecto: se descarta.
+    if open != Path::new(&dir) {
+        return Err("la letra es de otro proyecto y no se guardó".into());
+    }
+    let dir = open;
     let mut lyrics = lyrics;
     lyrics.normalize();
     lyrics.save(&dir).map_err(err)?;
@@ -1692,12 +1717,16 @@ pub fn run() {
                     (None, Some(e.to_string()))
                 }
             };
-            let projects_root = app
-                .path()
-                .audio_dir()
-                .or_else(|_| app.path().document_dir())
-                .map(|d| d.join("MusicNova"))
-                .map_err(|e| format!("no se encontró la carpeta de música: {e}"))?;
+            // MUSICNOVA_PROJECTS: otra biblioteca (las pruebas no tocan la del usuario).
+            let projects_root = match std::env::var_os("MUSICNOVA_PROJECTS").filter(|d| !d.is_empty()) {
+                Some(d) => PathBuf::from(d),
+                None => app
+                    .path()
+                    .audio_dir()
+                    .or_else(|_| app.path().document_dir())
+                    .map(|d| d.join("MusicNova"))
+                    .map_err(|e| format!("no se encontró la carpeta de música: {e}"))?,
+            };
             std::fs::create_dir_all(&projects_root)?;
 
             let worker = Arc::new(Worker::new(app.handle().clone()));
@@ -1739,6 +1768,10 @@ pub fn run() {
             create_project,
             open_project,
             list_projects,
+            library::project_rename,
+            library::project_duplicate,
+            library::project_delete,
+            library::library_clean,
             import_link,
             library_get,
             library_set,

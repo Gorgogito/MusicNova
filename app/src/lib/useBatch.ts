@@ -22,7 +22,9 @@ export interface BatchItem {
 export interface BatchOptions {
   separate: boolean
   analyze: boolean
+  lyrics: boolean
   modelId: string
+  lyricsModelId?: string
   device: string
   /** Omitir lo que el proyecto ya tiene (stems y análisis). */
   skipDone: boolean
@@ -119,6 +121,13 @@ export function useBatch(onFinished: () => void, onError: (m: string) => void) {
               const result = await runJob(() => api.analyzeStart(options.device), tr('Analizando'))
               if (result) {
                 await api.analysisApply()
+                did++
+              }
+            }
+            if (options.lyrics && !cancelled.current && !(options.skipDone && project.lyrics)) {
+              const result = await runJob(() => api.lyricsStart(options.lyricsModelId, 'auto', options.device), tr('Transcribiendo la letra'))
+              if (result) {
+                await api.lyricsApply()
                 did++
               }
             }

@@ -57,7 +57,7 @@ export function ExportPanel({ project, onError }: { project: ProjectView; onErro
       })
       if (!path) return null
       const bytes = await api.projectExport(path)
-      return tr('Proyecto exportado ({size} MB). Quien lo reciba lo abre con «Importar un proyecto compartido» en Proyectos.', { size: (bytes / 1e6).toFixed(1) })
+      return tr('Proyecto exportado ({size} MB). Quien lo reciba lo abre con «Añadir canciones» en Proyectos.', { size: (bytes / 1e6).toFixed(1) })
     })
 
   const exportStems = () =>

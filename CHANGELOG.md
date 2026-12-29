@@ -2,6 +2,11 @@
 
 ## Sin publicar
 
+- **Preparar canción**: un clic en el Estudio separa los instrumentos, analiza y, si quieres, transcribe la letra, sin dejar de usar la aplicación.
+- **Biblioteca**: renombrar, duplicar y eliminar proyectos (a la papelera de reciclaje), mostrar la carpeta, tamaño de cada uno, filtro «Por preparar» y botón «Preparar pendientes». Lista compacta y un solo botón para añadir canciones, vídeos y proyectos compartidos.
+- **Espacio en disco**: el audio temporal de la separación (unos 100 MB por canción) se borra al terminar, y «Liberar espacio» elimina el acumulado.
+- **Lotes**: opción de transcribir también la letra.
+- No se puede abrir otro proyecto ni empezar un lote con un trabajo de IA en marcha: su resultado podía acabar en el proyecto equivocado.
 - **Añadir audio a un proyecto**: botón «Añadir audio» en el Estudio, o arrastrando archivos sobre él. Fuera del Estudio cada archivo soltado crea un proyecto (ahora admite varios y paquetes `.musicnova`).
 - **Paneles libres durante los trabajos de IA**: se puede usar Mezcla o Práctica mientras se separa o transcribe; al pulsar el trabajo en la barra lateral se vuelve a su panel. Solo se admite un trabajo a la vez, para no agotar la memoria de la GPU.
 - **Deshacer se conserva** al salir del Estudio y volver.

@@ -35,6 +35,7 @@ const NAMES: &[(&str, &str)] = &[
     ("{} · generado", "{} · generated"),
     ("Máster · {}", "Master · {}"),
     ("Toma {}", "Take {}"),
+    ("{} (copia)", "{} (copy)"),
     ("Canal {}", "Channel {}"),
 ];
 

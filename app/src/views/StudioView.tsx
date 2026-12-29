@@ -49,6 +49,7 @@ import { MixPanel } from '../components/MixPanel'
 import { MasterPanel } from '../components/MasterPanel'
 import type { MasterJob } from '../lib/useMasterReference'
 import { usePref } from '../lib/prefs'
+import { missingSteps } from '../lib/usePrepare'
 import type { Notation } from '../lib/chords'
 import { tr, plural } from '../i18n'
 import { ParamControl } from '../components/ParamControl'
@@ -84,7 +85,8 @@ interface Props {
     start: (modelId: string | undefined, language: string, device: string) => void
     cancel: () => void
   }
-  onLyricsChange: (l: Lyrics) => void
+  /** `dir`: proyecto al que pertenece la letra. */
+  onLyricsChange: (l: Lyrics, dir: string) => void
   lufs: { m: number | null; s: number | null }
   onMasterChange: (m: MasterSettings) => void
   masterJob: { job: MasterJob | null; start: (reference: string) => void; cancel: () => void }
@@ -100,6 +102,7 @@ interface Props {
   /** Petición de abrir un panel (p. ej. al pulsar un trabajo en la barra lateral). */
   panelRequest: { panel: Panel } | null
   onAddAudio: () => void
+  prepare: { progress: { step: number; total: number } | null; start: (lyrics: boolean) => void }
 }
 
 export type Panel = 'separate' | 'export' | 'practice' | 'analysis' | 'lyrics' | 'mix' | 'master' | 'record' | 'transcription' | 'generate' | 'instruments'
@@ -151,6 +154,7 @@ export function StudioView({
   onHistoryChange,
   panelRequest,
   onAddAudio,
+  prepare,
 }: Props) {
   const position = transport.position
   const recording = transport.recording
@@ -160,13 +164,17 @@ export function StudioView({
   const analysis = project.analysis
   const [panel, setPanel] = useState<Panel | null>(
     // Si hay un trabajo en marcha se abre su panel, pero se puede cambiar a cualquier otro.
-    panelRequest?.panel ?? (!hasMix ? 'record' : hasStems ? (analysis ? 'analysis' : 'practice') : 'separate'),
+    panelRequest?.panel ?? (!hasMix ? 'record' : hasStems && analysis ? 'analysis' : null),
   )
   const [seenRequest, setSeenRequest] = useState(panelRequest)
   if (panelRequest !== seenRequest) {
     setSeenRequest(panelRequest)
     if (panelRequest) setPanel(panelRequest.panel)
   }
+  // Canción sin separar o sin analizar: se ofrece hacerlo todo de una vez.
+  const [hidePrepare, setHidePrepare] = useState(false)
+  const [prepareLyrics, setPrepareLyrics] = usePref<'yes' | 'no'>('prepareLyrics', 'no', ['yes', 'no'])
+  const showPrepare = !!prepare.progress || (hasMix && !recording && !hidePrepare && missingSteps(project, false).length > 0)
   // Mientras se graba solo se ve el panel de grabación.
   const shownPanel = recording ? 'record' : panel
   const [notation, setNotation] = usePref<Notation>('notation', 'english', ['english', 'latin'])
@@ -218,8 +226,8 @@ export function StudioView({
   }
 
   const saveLyrics = (l: Lyrics) => {
-    onLyricsChange(l)
-    api.lyricsUpdate(l).then(onLyricsChange).catch((err) => onError(errorMessage(err)))
+    onLyricsChange(l, project.dir)
+    api.lyricsUpdate(l, project.dir).then((saved) => onLyricsChange(saved, project.dir)).catch((err) => onError(errorMessage(err)))
   }
 
   const saveAnalysis = (a: Analysis) => {
@@ -776,6 +784,36 @@ export function StudioView({
         </div>
       </header>
 
+      {showPrepare && (
+        <div className="prepare-bar">
+          <Icon name="sparkle" size={20} />
+          {prepare.progress ? (
+            <span className="grow">
+              <strong>{tr('Preparando la canción: paso {step} de {total}', prepare.progress)}</strong>
+              <span className="small muted">{tr('Puedes seguir usando el Estudio mientras tanto.')}</span>
+            </span>
+          ) : (
+            <>
+              <span className="grow">
+                <strong>{tr('Prepara esta canción en un clic')}</strong>
+                <span className="small muted">
+                  {hasStems ? tr('Detecta acordes, tonalidad, tempo y secciones.') : tr('Separa los instrumentos y detecta acordes, tonalidad, tempo y secciones.')}
+                </span>
+              </span>
+              <label className="check small">
+                <input type="checkbox" checked={prepareLyrics === 'yes'} onChange={(e) => setPrepareLyrics(e.target.checked ? 'yes' : 'no')} />
+                {tr('Incluir la letra')}
+              </label>
+              <button className="btn primary" disabled={!workerReady} onClick={() => prepare.start(prepareLyrics === 'yes')}>
+                {workerReady ? tr('Preparar canción') : tr('Iniciando la IA…')}
+              </button>
+              <button className="icon-btn small" title={tr('Ocultar')} aria-label={tr('Ocultar')} onClick={() => setHidePrepare(true)}>
+                <Icon name="x" size={14} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {shownPanel === 'record' && (
         <RecordPanel recorder={recorder} transport={transport} practice={practice} onPracticeChange={onPracticeChange} />
       )}

@@ -2227,25 +2227,111 @@ input.num.wide {
   padding: 1px 8px;
   font-size: 12px;
 }
+.library-bar {
+  margin: 14px 0 10px;
+}
+.library-bar input[type='text'],
+.selection-bar input[type='text'],
+.setlist-head input[type='text'],
+.rename-input {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font: inherit;
+}
+.library-bar select {
+  width: auto;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
 .lib-row {
   display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(28px, auto) 28px;
   column-gap: 8px;
   align-items: center;
+  border-radius: var(--radius-sm);
+}
+.lib-row:hover {
+  background: var(--bg-elev);
 }
 .lib-row.selected .project-item {
   border-color: var(--accent);
 }
 .lib-row .project-item {
-  grid-template-columns: 24px 1fr auto 170px;
+  grid-template-columns: minmax(0, 1fr) 170px 70px 96px;
+  padding: 6px 12px;
+}
+.num-cell {
+  text-align: right;
+  white-space: nowrap;
 }
 .lib-tags {
-  grid-column: 2;
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
-  padding: 2px 14px 6px;
+  max-width: 260px;
   align-items: center;
+}
+.row-menu {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.menu.up {
+  top: auto;
+  bottom: 100%;
+}
+.menu button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+}
+.menu button:hover:not(:disabled),
+.menu button:focus-visible {
+  background: var(--bg-hover);
+}
+.menu .danger {
+  color: var(--danger);
+}
+.prepare-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(46, 230, 197, 0.35);
+  border-radius: var(--radius);
+  background: rgba(46, 230, 197, 0.06);
+}
+.prepare-bar > svg {
+  color: var(--accent);
+}
+.prepare-bar .grow {
+  display: flex;
+  flex-direction: column;
+}
+.toast.ok {
+  border-color: rgba(46, 230, 197, 0.45);
+  background: #10211f;
 }
 .lib-meta {
   white-space: nowrap;

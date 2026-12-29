@@ -27,5 +27,16 @@ export function useLibrary(onError: (m: string) => void) {
     },
     [onError],
   )
-  return { library, update }
+  /** Quita proyectos eliminados de las etiquetas y los setlists. */
+  const forget = useCallback(
+    (dirs: string[]) => {
+      const gone = new Set(dirs.map(dirName))
+      update((l) => ({
+        tags: Object.fromEntries(Object.entries(l.tags).filter(([n]) => !gone.has(n))),
+        setlists: l.setlists.map((s) => ({ ...s, items: s.items.filter((n) => !gone.has(n)) })),
+      }))
+    },
+    [update],
+  )
+  return { library, update, forget }
 }

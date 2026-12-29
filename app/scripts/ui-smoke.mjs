@@ -5,11 +5,11 @@
 //   node scripts/ui-smoke.mjs [ruta\a\musicnova.exe]
 //
 // Sin argumento usa la compilación de depuración (target/debug) y, si no existe, la instalada.
-// Necesita sesión de escritorio de Windows (WebView2 y diálogos nativos). El proyecto de prueba
-// «mn-smoke-…» se borra al terminar. Código de salida 0 si todo pasa, 1 si algo falla.
+// Necesita sesión de escritorio de Windows (WebView2 y diálogos nativos). Usa una biblioteca
+// temporal propia, que se borra al terminar. Código de salida 0 si todo pasa, 1 si algo falla.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +22,8 @@ const name = `mn-smoke-${Date.now()}`
 const wav = join(work, `${name}.wav`)
 const out = join(work, 'mezcla.wav')
 const pkg = join(work, 'paquete.musicnova')
+// Biblioteca propia y vacía: la del usuario no se toca.
+const library = join(work, 'biblioteca')
 
 const candidates = [
   process.argv[2],
@@ -103,6 +105,7 @@ const app = spawn(exe, [], {
     ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
     WEBVIEW2_USER_DATA_FOLDER: join(work, 'wv2'),
+    MUSICNOVA_PROJECTS: library,
     MUSICNOVA_UPDATE_URL: 'http://127.0.0.1:1/x', // sin avisos de actualización
   },
 })
@@ -112,7 +115,7 @@ try {
   await step('arranca y muestra Proyectos', async () => {
     await until(() => {
       try {
-        return text().includes('Importar audio o vídeo')
+        return text().includes('Añadir canciones')
       } catch {
         return false
       }
@@ -130,7 +133,7 @@ try {
   })
 
   await step('importa un audio con el diálogo nativo', async () => {
-    await pickFile('texto=Importar audio o vídeo', wav)
+    await pickFile('texto=Añadir canciones', wav)
     await until(() => text().includes('1 pista') && text().includes('0:06.00'), 30, 'el proyecto no se creó')
     expect(text().includes(name), 'el proyecto no lleva el nombre del archivo')
   })
@@ -164,7 +167,8 @@ try {
     const clips = () => evalJs("document.querySelectorAll('.clip').length")
     const before = clips()
     expect(before >= 1, 'no hay clips en la línea de tiempo')
-    drive('clickxy', '900', '385')
+    drive('click', '.clip')
+    await sleep(300)
     drive('key', 's')
     await sleep(500)
     const split = clips()
@@ -182,7 +186,7 @@ try {
   await step('añade un audio como pista del proyecto abierto', async () => {
     await pickFile('texto=Añadir audio', wav)
     await until(() => text().includes('2 pistas'), 30, 'la pista no se añadió')
-    const dir = join(homedir(), 'Music', 'MusicNova', name)
+    const dir = join(library, name)
     const saved = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8'))
     const added = saved.tracks.find((t) => t.file.startsWith('audio/imported/'))
     expect(added && added.clips.length === 1 && existsSync(join(dir, added.file)), 'la pista no quedó guardada en el proyecto')
@@ -205,8 +209,24 @@ try {
     await sleep(1000)
     drive('click', 'texto=Proyectos')
     await sleep(500)
-    await pickFile('texto=Importar un proyecto compartido (.musicnova)', pkg)
-    await until(() => text().includes(name) && text().includes('2 pistas') && existsSync(join(homedir(), 'Music', 'MusicNova', `${name} (2)`, 'project.json')), 30, 'la copia importada no se creó')
+    await pickFile('texto=Añadir canciones', pkg)
+    await until(() => text().includes(name) && text().includes('2 pistas') && existsSync(join(library, `${name} (2)`, 'project.json')), 30, 'la copia importada no se creó')
+  })
+
+  await step('renombra y duplica desde la biblioteca', async () => {
+    drive('click', 'texto=Proyectos')
+    await until(() => text().includes(name), 10, 'la biblioteca no muestra el proyecto')
+    const menu = (item) => {
+      drive('click', `[aria-label="Acciones de ${name}"]`)
+      drive('click', `texto=${item}`)
+    }
+    menu('Cambiar nombre')
+    drive('type', `${name} renombrado`)
+    drive('key', 'Enter')
+    // La copia importada conserva el nombre original; uno de los dos cambia.
+    await until(() => text().includes(`${name} renombrado`), 10, 'el nombre nuevo no aparece')
+    menu('Duplicar')
+    await until(() => text().includes(`${name} (copia)`), 20, 'la copia no aparece')
   })
 
   await step('la página no registró errores', async () => {
@@ -220,8 +240,6 @@ try {
   } catch {}
   app.kill()
   await sleep(1500)
-  rmSync(join(homedir(), 'Music', 'MusicNova', name), { recursive: true, force: true })
-  rmSync(join(homedir(), 'Music', 'MusicNova', `${name} (2)`), { recursive: true, force: true })
   rmSync(work, { recursive: true, force: true })
 }
 

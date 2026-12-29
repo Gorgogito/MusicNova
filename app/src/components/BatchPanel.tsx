@@ -33,6 +33,8 @@ export function BatchPanel({ info, selected, batch, workerReady, onOpenModels, o
   const [device, setDevice] = useState('auto')
   const [separate, setSeparate] = useState(true)
   const [analyze, setAnalyze] = useState(true)
+  const [lyrics, setLyrics] = useState(false)
+  const [lyricsModelId, setLyricsModelId] = useState<string | undefined>()
   const [skipDone, setSkipDone] = useState(true)
 
   useEffect(() => {
@@ -42,6 +44,9 @@ export function BatchPanel({ info, selected, batch, workerReady, onOpenModels, o
       .then((r) => {
         const installed = r.models.filter((m) => m.task === 'separation' && m.installed)
         setModels(installed)
+        setLyricsModelId(
+          r.models.filter((m) => m.task === 'lyrics' && m.installed).sort((a, b) => Number(b.priority ?? 0) - Number(a.priority ?? 0))[0]?.id,
+        )
         setModelId((cur) => (installed.some((m) => m.id === cur) ? cur : (installed[0]?.id ?? '')))
       })
       .catch((e) => onError(errorMessage(e)))
@@ -61,7 +66,7 @@ export function BatchPanel({ info, selected, batch, workerReady, onOpenModels, o
     ...files.map((f) => ({ id: `f:${f}`, label: fileName(f), file: f, status: 'pending' as const, message: '', progress: 0 })),
   ]
   const needsModel = separate && !modelId
-  const canStart = workerReady && queue.length > 0 && (separate || analyze) && !needsModel && !batch.running
+  const canStart = workerReady && queue.length > 0 && (separate || analyze || (lyrics && !!lyricsModelId)) && !needsModel && !batch.running
 
   const { items, running } = batch
   return (
@@ -100,6 +105,9 @@ export function BatchPanel({ info, selected, batch, workerReady, onOpenModels, o
             <label className="check">
               <input type="checkbox" checked={analyze} onChange={(e) => setAnalyze(e.target.checked)} /> {tr('Analizar')}
             </label>
+            <label className="check" title={lyricsModelId ? undefined : tr('Descarga antes un modelo de letras en «Modelos IA»')}>
+              <input type="checkbox" checked={lyrics && !!lyricsModelId} disabled={!lyricsModelId} onChange={(e) => setLyrics(e.target.checked)} /> {tr('Letra')}
+            </label>
             <label className="field">
               <span className="small muted">{tr('Procesar con')}</span>
               <select value={device} onChange={(e) => setDevice(e.target.value)}>
@@ -126,7 +134,7 @@ export function BatchPanel({ info, selected, batch, workerReady, onOpenModels, o
             <button
               className="btn primary"
               disabled={!canStart}
-              onClick={() => batch.run(queue, { separate, analyze, modelId, device, skipDone })}
+              onClick={() => batch.run(queue, { separate, analyze, lyrics: lyrics && !!lyricsModelId, modelId, lyricsModelId, device, skipDone })}
             >
               <Icon name="play" size={16} /> {tr('Empezar')}
             </button>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { open } from '@tauri-apps/plugin-dialog'
+import { ask, open } from '@tauri-apps/plugin-dialog'
 import {
   api,
   errorMessage,
@@ -14,6 +14,7 @@ import {
   type Lyrics,
   type MasterReferenceResult,
   type MasterSettings,
+  type ModelInfo,
   type PitchCurve,
   type PracticeSettings,
   type ProjectView,
@@ -36,9 +37,11 @@ import { JOB_LABEL, useTranscription } from './lib/useTranscription'
 import { GENERATION_LABEL, useGeneration } from './lib/useGeneration'
 import { useMasterReference } from './lib/useMasterReference'
 import { useRecorder } from './lib/useRecorder'
+import { formatBytes } from './lib/format'
 import { tr, trBackend } from './i18n'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useUpdates } from './lib/updates'
+import { missingSteps, usePrepare, type PrepareStep } from './lib/usePrepare'
 
 type View = 'projects' | 'studio' | 'models' | 'system'
 
@@ -71,15 +74,21 @@ export default function App() {
   const [transport, setTransport] = useState<TransportEvent>(IDLE)
   const [worker, setWorker] = useState<WorkerStatus | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
+  const [toasts, setToasts] = useState<{ id: number; text: string; ok?: boolean }[]>([])
+  const projectRef = useRef(project)
+  useEffect(() => {
+    projectRef.current = project
+  }, [project])
   const updates = useUpdates()
   const toastId = useRef(0)
 
-  const showError = useCallback((text: string) => {
+  const showToast = useCallback((text: string, ok: boolean) => {
     const id = ++toastId.current
-    setToasts((t) => [...t, { id, text }])
+    setToasts((t) => [...t, { id, text, ok }])
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000)
   }, [])
+  const showError = useCallback((text: string) => showToast(text, false), [showToast])
+  const showNotice = useCallback((text: string) => showToast(text, true), [showToast])
 
   useEffect(() => {
     api.appInfo().then(setInfo).catch((e) => showError(errorMessage(e)))
@@ -100,9 +109,17 @@ export default function App() {
 
   const [editHistory, setEditHistory] = useState<EditHistory>({ undo: [], redo: [] })
   const [panelRequest, setPanelRequest] = useState<{ panel: Panel } | null>(null)
+  /** Nombre del trabajo de IA en marcha en el proyecto abierto, si lo hay. */
+  const jobRef = useRef<string | null>(null)
+  /** Avisa y devuelve `true` si hay un trabajo: su resultado se guarda en el proyecto abierto, así que no se puede cambiar. */
+  const jobBlocks = useCallback(() => {
+    if (jobRef.current) showError(tr('Espera a que termine el trabajo en curso ({job}) o cancélalo.', { job: jobRef.current }))
+    return !!jobRef.current
+  }, [showError])
   /** Abre un proyecto. Con `show = false` no cambia de pantalla (al importar varios seguidos). */
   const load = useCallback(
     async (label: string, action: () => Promise<ProjectView>, show = true) => {
+      if (jobBlocks()) return
       setBusy(label)
       try {
         const p = await action()
@@ -118,7 +135,7 @@ export default function App() {
         setBusy(null)
       }
     },
-    [showError],
+    [showError, jobBlocks],
   )
 
   const importAudio = useCallback(
@@ -133,7 +150,14 @@ export default function App() {
     (url: string) => load(tr('Descargando el audio del enlace…'), () => api.importLink(url)),
     [load],
   )
-  const openProject = useCallback((dir: string) => load(tr('Abriendo proyecto…'), () => api.openProject(dir)), [load])
+  const openProject = useCallback(
+    async (dir: string) => {
+      // El que ya está abierto solo se muestra (no se interrumpe su trabajo ni se pierde el historial).
+      if (projectRef.current?.dir === dir) setView('studio')
+      else await load(tr('Abriendo proyecto…'), () => api.openProject(dir))
+    },
+    [load],
+  )
   const createProject = useCallback((name: string) => load(tr('Creando proyecto…'), () => api.createProject(name)), [load])
 
   const batchRunning = useRef(false)
@@ -183,15 +207,23 @@ export default function App() {
   const [dropping, setDropping] = useState(false)
   const dropToStudio = view === 'studio' && !!project
   const dropBlocked = !!busy || transport.recording
+  const isPackage = (p: string) => /\.musicnova$/i.test(p)
+  /** Un proyecto por archivo; con uno solo, se abre. */
+  const importFiles = async (paths: string[]) => {
+    if (jobBlocks()) return
+    for (const p of paths) await (isPackage(p) ? importPackage : importAudio)(p, paths.length === 1)
+    if (paths.length > 1) {
+      setView('projects')
+      showNotice(tr('{n} archivos procesados.', { n: paths.length }))
+    }
+  }
   const onDrop = async (paths: string[]) => {
     if (dropBlocked || batchRunning.current) {
       showError(tr('No se pueden añadir archivos ahora: espera a que termine la tarea en curso.'))
       return
     }
-    const isPackage = (p: string) => /\.musicnova$/i.test(p)
     if (dropToStudio && !paths.some(isPackage)) return addTracks(paths)
-    for (const p of paths) await (isPackage(p) ? importPackage : importAudio)(p, paths.length === 1)
-    if (paths.length > 1) setView('projects')
+    await importFiles(paths)
   }
   const onDropRef = useRef(onDrop)
   useEffect(() => {
@@ -214,10 +246,6 @@ export default function App() {
   // Ajustes de práctica: actualización optimista; se descartan respuestas antiguas
   // para que arrastrar un control no haga saltar el valor.
   const practiceSeq = useRef(0)
-  const projectRef = useRef(project)
-  useEffect(() => {
-    projectRef.current = project
-  }, [project])
   const changePractice = useCallback(
     (patch: Partial<PracticeSettings>) => {
       const current = projectRef.current
@@ -343,8 +371,8 @@ export default function App() {
     setProject((p) => p && { ...p, analysis })
   }, [])
 
-  const onLyrics = useCallback((lyrics: Lyrics) => {
-    setProject((p) => p && { ...p, lyrics })
+  const onLyrics = useCallback((lyrics: Lyrics, dir?: string) => {
+    setProject((p) => (p && (!dir || p.dir === dir) ? { ...p, lyrics } : p))
   }, [])
   const lyricsJob = useLyrics(onLyrics, showError)
 
@@ -411,12 +439,112 @@ export default function App() {
   if (generationJobs.job) running.push({ panel: 'generate', label: GENERATION_LABEL[generationJobs.job.kind], progress: generationJobs.job.progress })
   if (transcriptionJobs.job) running.push({ panel: 'transcription', label: JOB_LABEL[transcriptionJobs.job.kind], progress: transcriptionJobs.job.progress })
   if (analysisJob.job) running.push({ panel: 'analysis', label: tr('Analizando'), progress: analysisJob.job.progress })
+  const jobLabel = running[0]?.label ?? null
+  useEffect(() => {
+    jobRef.current = jobLabel
+  }, [jobLabel])
   const oneAtATime =
     <A extends unknown[]>(start: (...args: A) => Promise<void>) =>
     async (...args: A) => {
-      if (running.length > 0) showError(tr('Espera a que termine el trabajo en curso ({job}) o cancélalo.', { job: running[0].label }))
-      else await start(...args)
+      if (!jobBlocks()) await start(...args)
     }
+  // Preparar canción: los trabajos de siempre, encadenados, con el mejor modelo instalado de cada tipo.
+  const [prepareModels, setPrepareModels] = useState<{ separate?: string; beats?: string; lyrics?: string }>({})
+  const startSeparation = separation.start
+  const startAnalysis = analysisJob.start
+  const startLyrics = lyricsJob.start
+  const runStep = useCallback(
+    (step: PrepareStep) => {
+      if (step === 'separate') startSeparation(prepareModels.separate!, 'auto')
+      else if (step === 'analyze') startAnalysis('auto', prepareModels.beats ?? 'none')
+      else startLyrics(prepareModels.lyrics, 'auto', 'auto')
+    },
+    [startSeparation, startAnalysis, startLyrics, prepareModels],
+  )
+  const onPrepared = useCallback((name: string) => showNotice(tr('«{name}» está lista para practicar.', { name })), [showNotice])
+  const prepare = usePrepare(project, running.length > 0, runStep, onPrepared)
+  const startPrepare = async (lyrics: boolean) => {
+    if (!project || jobBlocks()) return
+    try {
+      const { models } = await api.worker<{ models: ModelInfo[] }>('models.list')
+      const best = (task: string) =>
+        models.filter((m) => m.task === task && m.installed).sort((a, b) => Number(b.priority ?? 0) - Number(a.priority ?? 0))[0]?.id
+      const found = { separate: best('separation'), beats: best('beats'), lyrics: best('lyrics') }
+      if (!found.separate && missingSteps(project, false).includes('separate')) {
+        showError(tr('Para separar los instrumentos descarga antes un modelo de «Separación de stems» (una sola vez).'))
+        setView('models')
+        return
+      }
+      if (lyrics && !found.lyrics) showError(tr('La letra se omite: no hay ningún modelo de letras instalado.'))
+      setPrepareModels(found)
+      prepare.start(lyrics && !!found.lyrics)
+    } catch (e) {
+      showError(errorMessage(e))
+    }
+  }
+
+  // ---- Gestión de la biblioteca ----
+  const renameProject = async (dir: string, name: string) => {
+    try {
+      const saved = await api.projectRename(dir, name)
+      setProject((p) => (p?.dir === dir ? { ...p, project: { ...p.project, name: saved } } : p))
+      return true
+    } catch (e) {
+      showError(errorMessage(e))
+      return false
+    }
+  }
+  const duplicateProject = async (dir: string) => {
+    setBusy(tr('Duplicando el proyecto…'))
+    try {
+      return await api.projectDuplicate(dir)
+    } catch (e) {
+      showError(errorMessage(e))
+      return null
+    } finally {
+      setBusy(null)
+    }
+  }
+  /** Pide confirmación y los mueve a la papelera. Devuelve las carpetas eliminadas. */
+  const deleteProjects = async (list: { dir: string; name: string }[]) => {
+    if (list.some((p) => p.dir === project?.dir) && jobBlocks()) return []
+    const ok = await ask(
+      list.length === 1
+        ? tr('¿Eliminar «{name}»? Se moverá a la papelera de reciclaje con todas sus pistas.', { name: list[0].name })
+        : tr('¿Eliminar {n} proyectos? Se moverán a la papelera de reciclaje con todas sus pistas.', { n: list.length }),
+      { title: tr('Eliminar de la biblioteca'), kind: 'warning', okLabel: tr('Eliminar'), cancelLabel: tr('Cancelar') },
+    )
+    if (!ok) return []
+    const done: string[] = []
+    setBusy(tr('Moviendo a la papelera…'))
+    for (const p of list) {
+      try {
+        await api.projectDelete(p.dir)
+        done.push(p.dir)
+        if (p.dir === projectRef.current?.dir) {
+          setProject(null)
+          setTransport(IDLE)
+        }
+      } catch (e) {
+        showError(errorMessage(e))
+      }
+    }
+    setBusy(null)
+    return done
+  }
+  const cleanLibrary = async () => {
+    if (jobBlocks()) return
+    setBusy(tr('Liberando espacio…'))
+    try {
+      showNotice(tr('Se liberaron {size}.', { size: formatBytes(await api.libraryClean()) }))
+    } catch (e) {
+      showError(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const guardedBatch = { ...batch, run: async (...args: Parameters<typeof batch.run>) => { if (!jobBlocks()) await batch.run(...args) } }
+
   const showPanel = (panel: Panel) => {
     setPanelRequest({ panel })
     setView('studio')
@@ -469,13 +597,16 @@ export default function App() {
           <ProjectsView
             info={info}
             busy={busy}
-            onImport={importAudio}
+            onImport={importFiles}
             onImportLink={importLink}
-            onImportPackage={importPackage}
+            onRename={renameProject}
+            onDuplicate={duplicateProject}
+            onDelete={deleteProjects}
+            onClean={cleanLibrary}
             onCreate={createProject}
             onOpen={openProject}
             onError={showError}
-            batch={batch}
+            batch={guardedBatch}
             workerReady={worker?.state === 'ready'}
             onOpenModels={() => setView('models')}
           />
@@ -523,6 +654,7 @@ export default function App() {
             onHistoryChange={setEditHistory}
             panelRequest={panelRequest}
             onAddAudio={pickTracks}
+            prepare={{ progress: prepare.progress, start: startPrepare }}
           />
         )}
         {view === 'models' && <ModelsView worker={worker} onError={showError} />}
@@ -539,7 +671,7 @@ export default function App() {
 
       <div className="toasts" role="status">
         {toasts.map((t) => (
-          <div key={t.id} className="toast">
+          <div key={t.id} className={`toast ${t.ok ? 'ok' : ''}`}>
             <span>{t.text}</span>
             <button className="icon-btn" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
               <Icon name="x" size={14} />

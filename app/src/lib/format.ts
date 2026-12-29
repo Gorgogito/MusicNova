@@ -23,6 +23,10 @@ export function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export function toDb(linear: number): number {
   return linear <= 0.00001 ? -100 : 20 * Math.log10(linear)
 }

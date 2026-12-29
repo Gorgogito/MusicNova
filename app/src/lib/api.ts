@@ -419,6 +419,11 @@ export interface ProjectSummary {
   has_stems: boolean
   bpm: number | null
   key: string | null
+  has_analysis: boolean
+  has_lyrics: boolean
+  size_bytes: number
+  /** Audio temporal que se puede borrar. */
+  temp_bytes: number
 }
 
 export interface Setlist {
@@ -571,6 +576,12 @@ export const api = {
   createProject: (name: string) => invoke<ProjectView>('create_project', { name }),
   openProject: (dir: string) => invoke<ProjectView>('open_project', { dir }),
   listProjects: () => invoke<ProjectSummary[]>('list_projects'),
+  projectRename: (dir: string, name: string) => invoke<string>('project_rename', { dir, name }),
+  projectDuplicate: (dir: string) => invoke<string>('project_duplicate', { dir }),
+  /** Lo mueve a la papelera de reciclaje. */
+  projectDelete: (dir: string) => invoke<void>('project_delete', { dir }),
+  /** Borra el audio temporal de todos los proyectos; devuelve los bytes liberados. */
+  libraryClean: () => invoke<number>('library_clean'),
   libraryGet: () => invoke<Library>('library_get'),
   librarySet: (library: Library) => invoke<Library>('library_set', { library }),
   play: (countIn = true) => invoke<void>('transport_play', { countIn }),
@@ -617,7 +628,7 @@ export const api = {
   lyricsStart: (modelId?: string, language?: string, device?: string) =>
     invoke<{ job_id: string }>('lyrics_start', { modelId, language, device }),
   lyricsApply: () => invoke<Lyrics>('lyrics_apply'),
-  lyricsUpdate: (lyrics: Lyrics) => invoke<Lyrics>('lyrics_update', { lyrics }),
+  lyricsUpdate: (lyrics: Lyrics, dir: string) => invoke<Lyrics>('lyrics_update', { lyrics, dir }),
   lyricsExport: (path: string, format: LyricsFormat) => invoke<string>('lyrics_export', { path, format }),
   notesStart: (trackId: string, mode: NotesMode, sensitivity: number, device: string) =>
     invoke<{ job_id: string }>('notes_start', { trackId, mode, sensitivity, device }),
