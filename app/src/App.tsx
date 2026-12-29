@@ -26,7 +26,8 @@ import {
 import { Icon } from './components/Icon'
 import { TransportBar } from './components/TransportBar'
 import { ProjectsView } from './views/ProjectsView'
-import { StudioView, type EditHistory, type Panel } from './views/StudioView'
+import { StudioView, type EditHistory } from './views/StudioView'
+import type { Panel } from './lib/panels'
 import { ModelsView } from './views/ModelsView'
 import { SystemView } from './views/SystemView'
 import { useSeparation } from './lib/useSeparation'
@@ -654,6 +655,7 @@ export default function App() {
             onHistoryChange={setEditHistory}
             panelRequest={panelRequest}
             onAddAudio={pickTracks}
+            runningPanel={running[0]?.panel ?? null}
             prepare={{ progress: prepare.progress, start: startPrepare }}
           />
         )}

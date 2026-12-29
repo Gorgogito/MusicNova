@@ -16,7 +16,7 @@ const walk = (d, re, out = []) => {
     const p = join(d, f)
     if (statSync(p).isDirectory()) {
       if (!['node_modules', 'target', 'vendor', '__pycache__', '.venv', 'tests', 'eval', 'mn-testplugin', 'examples', 'bin'].includes(f)) walk(p, re, out)
-    } else if (re.test(f)) out.push(p)
+    } else if (re.test(f) && !/\.test\.ts$/.test(f)) out.push(p)
   }
   return out
 }

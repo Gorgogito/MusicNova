@@ -138,6 +138,15 @@ try {
     expect(text().includes(name), 'el proyecto no lleva el nombre del archivo')
   })
 
+  /** Abre una pestaña del panel inferior (volver a pulsar su sección lo cerraría). */
+  const openPanel = (section, tab) => {
+    const open = evalJs("document.querySelector('.sections .active')?.innerText.trim() ?? ''")
+    if (open !== section) drive('click', `texto=${section}`)
+    const tabs = evalJs("[...document.querySelectorAll('.dock-tabs button')].map((b) => b.innerText.trim())")
+    expect(tabs.includes(tab), `no está la pestaña ${tab} en ${section}: ${tabs}`)
+    drive('click', '.dock-tabs button', String(tabs.indexOf(tab)))
+  }
+
   await step('reproduce y pausa con Espacio', async () => {
     drive('key', 'Space')
     await sleep(2000)
@@ -152,13 +161,41 @@ try {
   })
 
   await step('abre cada pestaña del Estudio sin errores', async () => {
-    for (const tab of ['Análisis', 'Transcripción', 'IA generativa', 'Letra', 'Mezcla', 'Máster', 'Práctica', 'Exportar', 'Separar stems']) {
-      drive('click', `texto=${tab}`)
-      await sleep(400)
-      const body = text()
-      expect(body.length > 200, `la pestaña ${tab} quedó vacía`)
-      expect(!/Error:|falló|no se pudo/i.test(body.split('Mezcla original')[0]), `la pestaña ${tab} muestra un error`)
+    const sections = {
+      Preparar: ['Separar stems', 'Análisis', 'Letra', 'Transcripción'],
+      Crear: ['Grabar', 'Instrumentos', 'IA generativa'],
+      Mezclar: ['Mezcla', 'Máster'],
+      Practicar: ['Práctica'],
+      Exportar: ['Exportar'],
     }
+    for (const [section, tabs] of Object.entries(sections)) {
+      for (const tab of tabs) {
+        openPanel(section, tab)
+        await sleep(300)
+        const body = evalJs("document.querySelector('.dock-body').innerText")
+        expect(body.length > 20, `la pestaña ${tab} quedó vacía`)
+        expect(!/Error:|falló|no se pudo/i.test(body), `la pestaña ${tab} muestra un error`)
+        const lanes = evalJs("Math.round(document.querySelector('.lanes-scroll').getBoundingClientRect().height)")
+        expect(lanes >= 150, `con ${tab} la línea de tiempo queda en ${lanes} px`)
+      }
+    }
+  })
+
+  await step('cambia la altura del panel y lo cierra', async () => {
+    const height = () => evalJs("Math.round(document.querySelector('.dock')?.getBoundingClientRect().height ?? 0)")
+    const before = height()
+    drive('drag', '.dock-resize', '0', '-80')
+    await sleep(300)
+    const after = height()
+    expect(Math.abs(after - before - 80) <= 6, `el panel pasó de ${before} a ${after} px`)
+    drive('drag', '.dock-resize', '0', '-700')
+    await sleep(300)
+    const lanes = evalJs("Math.round(document.querySelector('.lanes-scroll').getBoundingClientRect().height)")
+    expect(lanes >= 150, `la línea de tiempo quedó en ${lanes} px`)
+    drive('dblclick', '.dock-resize')
+    drive('click', '[aria-label="Cerrar el panel"]')
+    await sleep(300)
+    expect(height() === 0, 'el panel no se cerró')
   })
 
   await step('silencia, divide en el cabezal y deshace', async () => {
@@ -193,7 +230,7 @@ try {
   })
 
   await step('exporta la mezcla a WAV', async () => {
-    drive('click', 'texto=Exportar')
+    openPanel('Exportar', 'Exportar')
     await sleep(500)
     await pickFile('texto=Exportar mezcla', out)
     await until(() => existsSync(out), 30, 'no se creó el archivo exportado')

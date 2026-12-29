@@ -198,9 +198,178 @@ nav {
   margin-bottom: 20px;
   min-width: 0;
 }
+/* El Estudio ocupa la ventana: la línea de tiempo y el panel inferior se desplazan por separado. */
+.content:has(> .studio) {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 12px;
+  overflow: hidden;
+}
+.studio {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.studio > * {
+  flex-shrink: 0;
+}
+.studio .view-header {
+  align-items: center;
+  margin-bottom: 12px;
+}
 .studio .view-header > div:first-child {
+  min-width: 0;
+}
+.studio h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sections {
   flex: 0 0 auto;
-  max-width: 260px;
+  flex-direction: row;
+  gap: 8px;
+}
+.busy-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+.dock {
+  position: relative;
+  flex: 0 1 300px;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.studio > .dock {
+  flex-shrink: 1;
+}
+.dock-resize {
+  position: absolute;
+  inset: -8px 0 auto 0;
+  height: 10px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.dock-resize::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 44px;
+  height: 3px;
+  margin-left: -22px;
+  border-radius: 2px;
+  background: var(--border);
+}
+.dock-resize:hover::after,
+.dock-resize:focus-visible::after {
+  background: var(--accent);
+}
+.dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.dock-tabs {
+  display: flex;
+}
+.dock-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.dock-tabs button:hover:not(:disabled) {
+  color: var(--text);
+}
+.dock-tabs button.on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  opacity: 1;
+}
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+.dock-body > * {
+  margin-bottom: 0;
+}
+.dock-body > .panel {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* El panel ya se desplaza: sin una segunda barra en la lista de canales. */
+.dock-body .mix-channels {
+  max-height: none;
+}
+.shortcuts {
+  width: min(760px, 90vw);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.shortcuts::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+.shortcuts > div {
+  padding: 16px 20px 20px;
+}
+.shortcuts header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.shortcuts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 28px;
+}
+.shortcuts h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.shortcuts dl {
+  display: block;
+  margin: 0;
+}
+.shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  padding: 3px 0;
+}
+.shortcuts dt {
+  font-weight: 600;
+}
+.shortcuts dd {
+  margin: 0;
+  color: var(--text-muted);
 }
 
 .busy-bar {
@@ -324,8 +493,11 @@ nav {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-elev);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: auto;
+}
+.studio > .lanes-scroll {
+  flex: 1 1 0;
+  min-height: 150px;
 }
 .lanes {
   position: relative;
@@ -342,6 +514,9 @@ nav {
   background: var(--bg-elev-2);
 }
 .ruler {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: grid;
   grid-template-columns: var(--header-w) 1fr;
   height: 26px;
@@ -370,6 +545,18 @@ nav {
   grid-template-columns: var(--header-w) 1fr;
   height: 96px;
   border-bottom: 1px solid var(--border);
+}
+.lanes.compact .track-lane {
+  height: 48px;
+}
+.lanes.compact .track-lane .lane-header {
+  grid-template-rows: auto;
+}
+.lanes.compact .track-lane .lane-chip {
+  grid-row: 1;
+}
+.lanes.compact .track-lane .lane-slider {
+  display: none;
 }
 .lane:last-of-type {
   border-bottom: 0;
@@ -471,9 +658,6 @@ nav {
   margin-left: -1px;
   background: #fff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
-}
-.hint {
-  margin-top: 12px;
 }
 
 input[type='range'] {
@@ -1267,7 +1451,7 @@ select.compact {
 /* ---------- Mezcla y efectos ---------- */
 .mix {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -1364,7 +1548,7 @@ select.compact {
 }
 .master-strip {
   display: grid;
-  grid-template-columns: 1fr 400px;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 16px;
   align-items: center;
 }

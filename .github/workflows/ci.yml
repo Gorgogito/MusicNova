@@ -27,6 +27,7 @@ jobs:
       - run: npx tsc -b
       - run: npx oxlint
       - run: node scripts/i18n-check.mjs
+      - run: npx vitest run
 
   worker:
     name: Proceso de IA (pytest)

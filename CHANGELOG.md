@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **Estudio rediseñado**: la línea de tiempo está siempre visible, con la regla fija, y los paneles se abren debajo, en un panel de altura ajustable. Los 11 botones se agrupan en cinco secciones: Preparar, Crear, Mezclar, Practicar y Exportar.
+- **Pistas compactas** para ver más a la vez, y **ayuda de atajos** en el botón «?» (o con la tecla ?).
+- Primeras pruebas unitarias de la interfaz (`npm test`), también en la integración continua.
 - **Preparar canción**: un clic en el Estudio separa los instrumentos, analiza y, si quieres, transcribe la letra, sin dejar de usar la aplicación.
 - **Biblioteca**: renombrar, duplicar y eliminar proyectos (a la papelera de reciclaje), mostrar la carpeta, tamaño de cada uno, filtro «Por preparar» y botón «Preparar pendientes». Lista compacta y un solo botón para añadir canciones, vídeos y proyectos compartidos.
 - **Espacio en disco**: el audio temporal de la separación (unos 100 MB por canción) se borra al terminar, y «Liberar espacio» elimina el acumulado.

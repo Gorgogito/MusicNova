@@ -78,6 +78,7 @@ Variables opcionales:
 | Supr | Eliminar el clip seleccionado |
 | Ctrl+Z / Ctrl+Mayús+Z | Deshacer / rehacer la edición de clips |
 | Ctrl + rueda | Zoom horizontal |
+| ? | Ver los atajos y gestos |
 
 ## Añadir un modelo
 

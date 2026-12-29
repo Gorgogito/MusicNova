@@ -52,6 +52,9 @@ import { usePref } from '../lib/prefs'
 import { missingSteps } from '../lib/usePrepare'
 import type { Notation } from '../lib/chords'
 import { tr, plural } from '../i18n'
+import { StudioDock, StudioSections } from '../components/StudioDock'
+import { ShortcutsHelp } from '../components/ShortcutsHelp'
+import { GROUPS, groupOf, type GroupId, type Panel } from '../lib/panels'
 import { ParamControl } from '../components/ParamControl'
 import { PAN_SPEC, VOLUME_SPEC } from '../lib/param'
 
@@ -102,10 +105,10 @@ interface Props {
   /** Petición de abrir un panel (p. ej. al pulsar un trabajo en la barra lateral). */
   panelRequest: { panel: Panel } | null
   onAddAudio: () => void
+  /** Panel con un trabajo de IA en marcha. */
+  runningPanel: Panel | null
   prepare: { progress: { step: number; total: number } | null; start: (lyrics: boolean) => void }
 }
-
-export type Panel = 'separate' | 'export' | 'practice' | 'analysis' | 'lyrics' | 'mix' | 'master' | 'record' | 'transcription' | 'generate' | 'instruments'
 
 const HEADER_W = 280
 const MAX_ZOOM = 64
@@ -154,6 +157,7 @@ export function StudioView({
   onHistoryChange,
   panelRequest,
   onAddAudio,
+  runningPanel,
   prepare,
 }: Props) {
   const position = transport.position
@@ -178,6 +182,7 @@ export function StudioView({
   // Mientras se graba solo se ve el panel de grabación.
   const shownPanel = recording ? 'record' : panel
   const [notation, setNotation] = usePref<Notation>('notation', 'english', ['english', 'latin'])
+  const [laneSize, setLaneSize] = usePref<'normal' | 'compact'>('laneSize', 'normal', ['normal', 'compact'])
   const [instrument, setInstrument] = usePref<'guitar' | 'piano'>('instrument', 'guitar', ['guitar', 'piano'])
 
   const hasVocalsStem = project.tracks.some((t) => t.file.startsWith('audio/stems/') && /\/vocals\.\w+$/.test(t.file))
@@ -219,7 +224,16 @@ export function StudioView({
   // A/B del master por referencia: A silencia la pista de master; B la deja sola.
   const toggleMasterAB = (t: TrackView) => update(t, t.solo ? { solo: false, mute: true } : { solo: true, mute: false })
 
-  const togglePanel = (p: Panel) => setPanel(panel === p ? null : p)
+  // Cada sección recuerda su última pestaña mientras el proyecto está abierto.
+  const [lastTab, setLastTab] = useState<Partial<Record<GroupId, Panel>>>({})
+  const showTab = (p: Panel) => {
+    setLastTab((l) => ({ ...l, [groupOf(p).id]: p }))
+    setPanel(p)
+  }
+  const toggleGroup = (id: GroupId) => {
+    if (panel && groupOf(panel).id === id) setPanel(null)
+    else showTab(lastTab[id] ?? (id === 'prepare' && hasStems ? 'analysis' : GROUPS.find((g) => g.id === id)!.panels[0]))
+  }
   const openFx = (trackId: string) => {
     setMixChannel(trackId)
     setPanel('mix')
@@ -712,76 +726,7 @@ export function StudioView({
             {project.sample_rate / 1000} kHz
           </p>
         </div>
-        <div className="toolbar">
-          <button
-            className={`btn ${shownPanel === 'record' ? 'active' : ''}`}
-            onClick={() => togglePanel('record')}
-          >
-            <Icon name="mic" size={16} /> {tr('Grabar')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'separate' ? 'active' : ''}`}
-            onClick={() => togglePanel('separate')}
-          >
-            <Icon name="model" size={16} /> {hasStems ? tr('Volver a separar') : tr('Separar stems')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'analysis' ? 'active' : ''}`}
-            onClick={() => togglePanel('analysis')}
-          >
-            <Icon name="chord" size={16} /> {tr('Análisis')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'transcription' ? 'active' : ''}`}
-            onClick={() => togglePanel('transcription')}
-          >
-            <Icon name="piano" size={16} /> {tr('Transcripción')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'instruments' ? 'active' : ''}`}
-            onClick={() => togglePanel('instruments')}
-            title={tr('Pistas de instrumento: notas MIDI con sintetizador o plugin')}
-          >
-            <Icon name="music" size={16} /> {tr('Instrumentos')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'generate' ? 'active' : ''}`}
-            onClick={() => togglePanel('generate')}
-            title={tr('Limpiar ruido y generar acompañamientos con IA')}
-          >
-            <Icon name="sparkle" size={16} /> {tr('IA generativa')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'lyrics' ? 'active' : ''}`}
-            onClick={() => togglePanel('lyrics')}
-          >
-            <Icon name="lyrics" size={16} /> {tr('Letra')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'mix' ? 'active' : ''}`}
-            onClick={() => togglePanel('mix')}
-          >
-            <Icon name="sliders" size={16} /> {tr('Mezcla')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'master' ? 'active' : ''}`}
-            onClick={() => togglePanel('master')}
-          >
-            <Icon name="star" size={16} /> {tr('Máster')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'practice' ? 'active' : ''}`}
-            onClick={() => togglePanel('practice')}
-          >
-            <Icon name="music" size={16} /> {tr('Práctica')}
-          </button>
-          <button
-            className={`btn ${shownPanel === 'export' ? 'active' : ''}`}
-            onClick={() => togglePanel('export')}
-          >
-            <Icon name="download" size={16} /> {tr('Exportar')}
-          </button>
-        </div>
+        <StudioSections panel={shownPanel} running={runningPanel} locked={recording} onToggle={toggleGroup} />
       </header>
 
       {showPrepare && (
@@ -814,132 +759,6 @@ export function StudioView({
           )}
         </div>
       )}
-      {shownPanel === 'record' && (
-        <RecordPanel recorder={recorder} transport={transport} practice={practice} onPracticeChange={onPracticeChange} />
-      )}
-      {shownPanel === 'separate' && (
-        <SeparationPanel
-          job={separation.job}
-          lastResult={separation.lastResult}
-          workerReady={workerReady}
-          onStart={separation.start}
-          onCancel={separation.cancel}
-          onOpenModels={onOpenModels}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'export' && <ExportPanel project={project} onError={onError} />}
-      {shownPanel === 'master' && (
-        <MasterPanel
-          tracks={project.tracks}
-          workerReady={workerReady}
-          job={masterJob.job}
-          lastWarnings={masterWarnings}
-          onStartReference={masterJob.start}
-          onCancelReference={masterJob.cancel}
-          onMasterChange={onMasterChange}
-          onToggleSolo={toggleMasterAB}
-          onOpenMix={() => {
-            setMixChannel(null)
-            setPanel('mix')
-          }}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'mix' && (
-        <MixPanel
-          tracks={project.tracks}
-          master={master}
-          selected={mixChannel}
-          lufs={lufs}
-          onSelect={setMixChannel}
-          onTrackEffects={setTrackEffects}
-          onMasterEffects={setMasterEffects}
-          onMasterGain={setMasterGain}
-        />
-      )}
-      {shownPanel === 'lyrics' && (
-        <LyricsPanel
-          lyrics={project.lyrics}
-          projectName={project.project.name}
-          hasVocalsStem={hasVocalsStem}
-          position={position}
-          job={lyricsJob.job}
-          workerReady={workerReady}
-          onStart={lyricsJob.start}
-          onCancel={lyricsJob.cancel}
-          onChange={saveLyrics}
-          onSeek={seek}
-          onOpenModels={onOpenModels}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'instruments' && (
-        <InstrumentsPanel
-          live={live}
-          project={project}
-          shownNotes={shownNotes}
-          onToggleNotes={toggleNotes}
-          onProjectReplaced={onProjectReplaced}
-          onTrackReplaced={replaceTrack}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'generate' && (
-        <GenerationPanel
-          project={project}
-          jobs={generationJobs}
-          workerReady={workerReady}
-          notation={notation}
-          onProjectReplaced={onProjectReplaced}
-          onOpenModels={onOpenModels}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'transcription' && (
-        <TranscriptionPanel
-          project={project}
-          jobs={transcriptionJobs}
-          workerReady={workerReady}
-          notation={notation}
-          shownNotes={shownNotes}
-          onToggleNotes={toggleNotes}
-          onNotesChange={onNotesChange}
-          onProjectReplaced={onProjectReplaced}
-          onSeek={seek}
-          onOpenModels={onOpenModels}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'analysis' && (
-        <AnalysisPanel
-          analysis={analysis}
-          practice={practice}
-          position={position}
-          job={analysisJob.job}
-          workerReady={workerReady}
-          notation={notation}
-          instrument={instrument}
-          onNotation={setNotation}
-          onInstrument={setInstrument}
-          onStart={analysisJob.start}
-          onCancel={analysisJob.cancel}
-          onPracticeChange={onPracticeChange}
-          onOpenModels={onOpenModels}
-          onError={onError}
-        />
-      )}
-      {shownPanel === 'practice' && (
-        <PracticePanel
-          practice={practice}
-          position={position}
-          duration={duration}
-          hasBeats={!!analysis && analysis.beats.length > 0}
-          onChange={onPracticeChange}
-          onSeek={seek}
-        />
-      )}
-
       <div className="edit-bar">
         <button className="btn ghost small" onClick={undo} disabled={history.undo.length === 0 || recording} title={tr('Deshacer (Ctrl+Z)')}>
           <Icon name="undo" size={15} /> {tr('Deshacer')}
@@ -965,6 +784,10 @@ export function StudioView({
           <input type="checkbox" checked={snapOn === 'on'} onChange={(e) => setSnapOn(e.target.checked ? 'on' : 'off')} />
           {tr('Ajustar a pulsos')}
         </label>
+        <label className="check small" title={tr('Pistas más bajas, sin volumen ni panorama, para ver más a la vez')}>
+          <input type="checkbox" checked={laneSize === 'compact'} onChange={(e) => setLaneSize(e.target.checked ? 'compact' : 'normal')} />
+          {tr('Pistas compactas')}
+        </label>
         <div className="zoom">
           <button className="icon-btn small" onClick={() => setZoom(zoom / 1.5)} disabled={zoom <= 1} title={tr('Alejar')}>
             −
@@ -984,11 +807,12 @@ export function StudioView({
           </button>
           <span className="small mono muted">{zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×</span>
         </div>
+        <ShortcutsHelp />
       </div>
 
       <div className="lanes-scroll" ref={scrollRef}>
       <div
-        className="lanes"
+        className={`lanes ${laneSize}`}
         ref={lanesRef}
         style={{ ['--header-w' as string]: `${HEADER_W}px`, width: `${HEADER_W + laneW}px`, minWidth: '100%' }}
       >
@@ -1025,6 +849,13 @@ export function StudioView({
                 {tickStep < 1 ? formatTime(s) : formatTime(s).slice(0, -3)}
               </span>
             ))}
+            {/* La regla es fija y tapa la capa del cabezal: aquí van los nombres de los marcadores y su punta. */}
+            {practice.markers.map((m) => (
+              <div key={m.id} className="marker-line" style={{ left: `${(m.time / duration) * 100}%` }}>
+                <span>{m.name}</span>
+              </div>
+            ))}
+            <div className="playhead" style={{ left: playheadPct }} />
           </div>
         </div>
 
@@ -1052,7 +883,7 @@ export function StudioView({
           const panAuto = automated(t.automation, 'pan')
           return (
             <Fragment key={t.id}>
-            <div className="lane">
+            <div className="lane track-lane">
               <div className="lane-header">
                 <span className="lane-chip" style={{ background: kind.color }} />
                 <div className="lane-title">
@@ -1222,18 +1053,142 @@ export function StudioView({
             />
           )}
           {practice.markers.map((m) => (
-            <div key={m.id} className="marker-line" style={{ left: `${(m.time / duration) * 100}%` }}>
-              <span>{m.name}</span>
-            </div>
+            <div key={m.id} className="marker-line" style={{ left: `${(m.time / duration) * 100}%` }} />
           ))}
           <div className="playhead" style={{ left: playheadPct }} />
         </div>
       </div>
       </div>
 
-      <p className="hint muted small">
-        {tr('Clic: saltar a esa posición. Arrastra un clip para moverlo, sus bordes para recortarlo y los tiradores de arriba para los fundidos. S divide en el cabezal, Supr borra el clip, Ctrl+Z deshace. Alt desactiva el ajuste a pulsos. Arrastra sobre la regla para crear un bucle; × o Esc lo quita.')}
-      </p>
+      {shownPanel && (
+        <StudioDock panel={shownPanel} running={runningPanel} locked={recording} onPanel={showTab} onClose={() => setPanel(null)}>
+          {shownPanel === 'record' && (
+            <RecordPanel recorder={recorder} transport={transport} practice={practice} onPracticeChange={onPracticeChange} />
+          )}
+          {shownPanel === 'separate' && (
+            <SeparationPanel
+              job={separation.job}
+              lastResult={separation.lastResult}
+              workerReady={workerReady}
+              onStart={separation.start}
+              onCancel={separation.cancel}
+              onOpenModels={onOpenModels}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'export' && <ExportPanel project={project} onError={onError} />}
+          {shownPanel === 'master' && (
+            <MasterPanel
+              tracks={project.tracks}
+              workerReady={workerReady}
+              job={masterJob.job}
+              lastWarnings={masterWarnings}
+              onStartReference={masterJob.start}
+              onCancelReference={masterJob.cancel}
+              onMasterChange={onMasterChange}
+              onToggleSolo={toggleMasterAB}
+              onOpenMix={() => {
+                setMixChannel(null)
+                setPanel('mix')
+              }}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'mix' && (
+            <MixPanel
+              tracks={project.tracks}
+              master={master}
+              selected={mixChannel}
+              lufs={lufs}
+              onSelect={setMixChannel}
+              onTrackEffects={setTrackEffects}
+              onMasterEffects={setMasterEffects}
+              onMasterGain={setMasterGain}
+            />
+          )}
+          {shownPanel === 'lyrics' && (
+            <LyricsPanel
+              lyrics={project.lyrics}
+              projectName={project.project.name}
+              hasVocalsStem={hasVocalsStem}
+              position={position}
+              job={lyricsJob.job}
+              workerReady={workerReady}
+              onStart={lyricsJob.start}
+              onCancel={lyricsJob.cancel}
+              onChange={saveLyrics}
+              onSeek={seek}
+              onOpenModels={onOpenModels}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'instruments' && (
+            <InstrumentsPanel
+              live={live}
+              project={project}
+              shownNotes={shownNotes}
+              onToggleNotes={toggleNotes}
+              onProjectReplaced={onProjectReplaced}
+              onTrackReplaced={replaceTrack}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'generate' && (
+            <GenerationPanel
+              project={project}
+              jobs={generationJobs}
+              workerReady={workerReady}
+              notation={notation}
+              onProjectReplaced={onProjectReplaced}
+              onOpenModels={onOpenModels}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'transcription' && (
+            <TranscriptionPanel
+              project={project}
+              jobs={transcriptionJobs}
+              workerReady={workerReady}
+              notation={notation}
+              shownNotes={shownNotes}
+              onToggleNotes={toggleNotes}
+              onNotesChange={onNotesChange}
+              onProjectReplaced={onProjectReplaced}
+              onSeek={seek}
+              onOpenModels={onOpenModels}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'analysis' && (
+            <AnalysisPanel
+              analysis={analysis}
+              practice={practice}
+              position={position}
+              job={analysisJob.job}
+              workerReady={workerReady}
+              notation={notation}
+              instrument={instrument}
+              onNotation={setNotation}
+              onInstrument={setInstrument}
+              onStart={analysisJob.start}
+              onCancel={analysisJob.cancel}
+              onPracticeChange={onPracticeChange}
+              onOpenModels={onOpenModels}
+              onError={onError}
+            />
+          )}
+          {shownPanel === 'practice' && (
+            <PracticePanel
+              practice={practice}
+              position={position}
+              duration={duration}
+              hasBeats={!!analysis && analysis.beats.length > 0}
+              onChange={onPracticeChange}
+              onSeek={seek}
+            />
+          )}
+        </StudioDock>
+      )}
     </section>
   )
 }
